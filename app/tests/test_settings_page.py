@@ -36,7 +36,7 @@ def test_save_all_seven(client):
 def test_out_of_range_saves_nothing(client):
     login(client)
     for key, bad in (("tariff_per_hour", "-1"), ("free_minutes", "1441"), ("time_scale", "0"),
-                     ("enter_confirm_sec", "0"), ("exit_confirm_sec", "301"), ("process_fps", "6"),
+                     ("enter_confirm_sec", "0"), ("exit_confirm_sec", "301"), ("process_fps", "5"),
                      ("tariff_per_hour", "abc"), ("free_minutes", "")):
         r = client.post("/admin/settings", data={**VALID, key: bad})
         assert r.status_code == 400 and "is-invalid" in r.text, (key, bad)

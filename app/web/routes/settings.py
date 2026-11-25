@@ -28,7 +28,7 @@ NUMBER_FIELDS = [
     ("time_scale", "set.time_scale", 1, 3600),
     ("enter_confirm_sec", "set.enter_confirm", 1, 300),
     ("exit_confirm_sec", "set.exit_confirm", 1, 300),
-    ("process_fps", "set.process_fps", 1, 5),
+    ("process_fps", "set.process_fps", 1, 4),
 ]
 KEYS = [key for key, *_ in NUMBER_FIELDS] + ["timezone"]
 
