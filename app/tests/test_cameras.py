@@ -102,7 +102,16 @@ def test_live_endpoints(client, make_user, fresh_db):
     r = client.get(f"/api/cameras/{cid}/live.jpg")
     assert (r.status_code, r.headers["content-type"], r.content) == (200, "image/jpeg", b"\xff\xd8live\xff\xd9")
     assert "no-store" in r.headers["cache-control"]
+    # чистый кадр — только у включённой камеры в сети (ARCHITECTURE 6.2)
+    assert client.get(f"/api/cameras/{cid}/snapshot").status_code == 404
+    with db.session() as s:
+        s.get(Camera, cid).status = "online"
+        s.commit()
     assert client.get(f"/api/cameras/{cid}/snapshot").content == b"\xff\xd8raw\xff\xd9"
+    with db.session() as s:
+        s.get(Camera, cid).enabled = False
+        s.commit()
+    assert client.get(f"/api/cameras/{cid}/snapshot").status_code == 404
     client.get("/logout")
     make_user("rcp", "recipient-pass", "recipient")
     login(client, "rcp", "recipient-pass")

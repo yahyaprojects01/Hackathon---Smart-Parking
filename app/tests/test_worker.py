@@ -51,6 +51,7 @@ def test_file_loops(tmp_path):
         assert not src.finished and src.online()
     finally:
         src.stop()
+        src.join(10)
 
 
 def test_file_real_tempo(tmp_path):
@@ -70,6 +71,7 @@ def test_missing_file_retries(tmp_path, monkeypatch):
         assert src.is_alive() and not src.online() and src.latest() is None
     finally:
         src.stop()
+        src.join(10)
 
 
 class FakeDetector:
@@ -98,9 +100,13 @@ def test_pipeline_sync_and_status(tmp_path):
     first = p.sources[1]
     # смена источника перезапускает поток, выключение останавливает
     p.sync_cameras([CameraConfig(1, path + "x", True, True)])
-    assert p.sources[1] is not first and first._stop_event.is_set()
+    second = p.sources[1]
+    assert second is not first and first._stop_event.is_set()
     p.sync_cameras([CameraConfig(1, path, True, False)])
     assert p.sources == {}
+    first.join(5)
+    second.join(5)
+    assert not first.is_alive() and not second.is_alive()
 
 
 def test_pipeline_restarts_finished_file_when_loop_enabled(tmp_path):
@@ -111,7 +117,9 @@ def test_pipeline_restarts_finished_file_when_loop_enabled(tmp_path):
     finished = p.sources[1]
     p.sync_cameras([CameraConfig(1, path, True, True)])
     assert p.sources[1] is not finished
-    p.sources[1].stop()
+    restarted = p.sources[1]
+    restarted.stop()
+    restarted.join(10)
 
 
 def test_same_frame_not_processed_twice(tmp_path):
@@ -188,6 +196,7 @@ def test_rtsp_credentials_never_logged(caplog, monkeypatch):
         assert _wait(lambda: "no connection" in caplog.text, timeout=15)
     finally:
         src.stop()
+        src.join(10)
     messages = " ".join(r.getMessage() for r in caplog.records)
     assert "camera 7: start, source rtsp://***" in messages
     assert "S3cretPass" not in messages and "viewer" not in messages and "127.0.0.1" not in messages

@@ -1,7 +1,8 @@
 """ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
 
-Этап 3: потоки чтения камер, детекция машин с частотой process_fps,
-живой кадр с рамками и чистый кадр для редактора зон, статус камер в БД.
+Потоки чтения камер, детекция машин с частотой process_fps, живой кадр
+с зонами и рамками, чистый кадр для редактора зон, статус камер в БД.
+Настройки и камеры перечитываются из БД каждые 3 с, зоны — каждую секунду.
 """
 
 import logging
@@ -10,18 +11,19 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from core.config import setup_logging
 from core.db import get_settings, init_db, session
-from core.models import Camera
+from core.models import Camera, ParkingSession, Zone
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
 from worker.video_source import VideoSource
 
 log = logging.getLogger("worker")
 
-SETTINGS_RELOAD_SEC = 3  # ARCHITECTURE 2.1, п. 9
+SETTINGS_RELOAD_SEC = 3  # настройки и камеры (ARCHITECTURE 2.1, п. 9)
+ZONES_RELOAD_SEC = 1  # зоны: изменение видно на живом видео не позже чем через 3 с
 RAW_FRAME_SEC = 3  # чистый кадр для редактора зон (ARCHITECTURE 2.1, п. 8)
 STATS_SEC = 10  # строка скорости обработки в логе
 
@@ -41,6 +43,34 @@ class CameraConfig:
     enabled: bool
 
 
+@dataclass(frozen=True)
+class ZoneConfig:
+    id: int
+    camera_id: int
+    polygon: tuple  # ((x, y), …) в долях кадра 0..1
+    capacity: int
+    free: int  # capacity − число активных стоянок, не меньше 0
+
+
+def load_zones(s) -> dict[int, list[ZoneConfig]]:
+    """Включённые зоны по камерам и свободные места в каждой (ARCHITECTURE 6.5)."""
+    active = dict(
+        s.execute(
+            select(ParkingSession.zone_id, func.count())
+            .where(ParkingSession.status == "active")
+            .group_by(ParkingSession.zone_id)
+        ).all()
+    )
+    zones: dict[int, list[ZoneConfig]] = {}
+    for z in s.scalars(select(Zone).where(Zone.enabled).order_by(Zone.id)):
+        if not z.polygon or len(z.polygon) < 3:
+            continue
+        polygon = tuple((float(x), float(y)) for x, y in z.polygon)
+        free = max(0, z.capacity - active.get(z.id, 0))
+        zones.setdefault(z.camera_id, []).append(ZoneConfig(z.id, z.camera_id, polygon, z.capacity, free))
+    return zones
+
+
 @dataclass
 class CameraState:
     last_seq: int = 0
@@ -55,6 +85,7 @@ class Pipeline:
         self.detector = detector
         self.sources: dict[int, VideoSource] = {}
         self.states: dict[int, CameraState] = {}
+        self.zones: dict[int, list[ZoneConfig]] = {}
         self.process_fps = 2
 
     # --- камеры ---
@@ -98,6 +129,10 @@ class Pipeline:
                     cam.frame_width, cam.frame_height = src.width, src.height
             s.commit()
 
+    def reload_zones(self) -> None:
+        with session() as s:
+            self.zones = load_zones(s)
+
     # --- обработка ---
 
     def process_camera(self, cid: int, src: VideoSource) -> None:
@@ -110,7 +145,7 @@ class Pipeline:
         detections = self.detector(frame.image)
         state.detect_ms += (time.perf_counter() - t0) * 1000
         state.frames += 1
-        write_jpeg_atomic(live_path(cid), draw_detections(frame.image, detections))
+        write_jpeg_atomic(live_path(cid), draw_detections(frame.image, detections, self.zones.get(cid, ())))
         now = time.monotonic()
         if now - state.last_raw_at >= RAW_FRAME_SEC:
             write_jpeg_atomic(raw_path(cid), frame.image)
@@ -130,7 +165,7 @@ class Pipeline:
             state.frames, state.detect_ms, state.window_start = 0, 0.0, now
 
     def run(self, stop: threading.Event) -> None:
-        next_reload = 0.0
+        next_reload = next_zones = 0.0
         next_tick = time.monotonic()
         while not stop.is_set():
             now = time.monotonic()
@@ -140,6 +175,12 @@ class Pipeline:
                 except Exception:
                     log.exception("worker: settings reload failed")
                 next_reload = now + SETTINGS_RELOAD_SEC
+            if now >= next_zones:
+                try:
+                    self.reload_zones()
+                except Exception:
+                    log.exception("worker: zones reload failed")
+                next_zones = now + ZONES_RELOAD_SEC
             for cid, src in list(self.sources.items()):
                 try:
                     self.process_camera(cid, src)

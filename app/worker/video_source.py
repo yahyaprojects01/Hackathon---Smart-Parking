@@ -95,6 +95,10 @@ class VideoSource(threading.Thread):
         log.info("%s: start, source %s", self._label(), mask_source_ui(self.source))
         while not self._stop_event.is_set():
             cap = self._open()
+            if self._stop_event.is_set():
+                if cap is not None:
+                    cap.release()
+                break
             if cap is None:
                 log.warning("%s: no connection, retry in %d s", self._label(), RECONNECT_SEC)
                 self._stop_event.wait(RECONNECT_SEC)

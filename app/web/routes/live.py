@@ -46,7 +46,14 @@ def live_jpg(camera_id: int, user: User = Depends(require("admin", "operator")))
 
 @router.get("/api/cameras/{camera_id}/snapshot")
 def snapshot(camera_id: int, user: User = Depends(require("admin", "operator"))):
-    return _jpeg(_frame_file(camera_id, raw=True))
+    """Чистый кадр для редактора зон. Только у включённой камеры в сети: старый кадр
+    выключенной камеры мог быть снят с другого источника (ARCHITECTURE 6.2)."""
+    path = _frame_file(camera_id, raw=True)
+    with session() as s:
+        cam = s.get(Camera, camera_id)
+        if cam is None or not cam.enabled or cam.status != "online":
+            raise HTTPException(status_code=404)
+    return _jpeg(path)
 
 
 @router.get("/api/cameras/{camera_id}/live.mjpeg")

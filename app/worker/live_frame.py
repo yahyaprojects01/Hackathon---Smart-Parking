@@ -1,4 +1,7 @@
-"""Живой кадр с разметкой (ARCHITECTURE 2.1, п. 8). На кадре — только цифры и латиница."""
+"""Живой кадр с разметкой (ARCHITECTURE 2.1, п. 8): зоны, счётчик мест, рамки машин.
+
+На кадре — только цифры и латиница.
+"""
 
 import os
 from pathlib import Path
@@ -11,6 +14,8 @@ from worker.detector import Detection
 
 JPEG_QUALITY = 80
 VEHICLE_COLOR = (255, 170, 0)  # BGR, голубой
+ZONE_COLOR = (120, 220, 40)  # BGR, зелёный
+ZONE_FILL_ALPHA = 0.22
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
 
@@ -41,8 +46,33 @@ def draw_label(image: np.ndarray, text: str, x: int, y: int, color, scale: float
     cv2.putText(image, text, (x + 3, y - base - 1), FONT, font_scale, (0, 0, 0), thickness, cv2.LINE_AA)
 
 
-def draw_detections(frame: np.ndarray, detections: list[Detection]) -> np.ndarray:
+def zone_pixels(polygon, width: int, height: int) -> np.ndarray:
+    """Полигон из долей кадра 0..1 в пиксели (int32, форма N×2)."""
+    pts = np.asarray(polygon, dtype=np.float64).reshape(-1, 2) * (width, height)
+    return np.round(pts).astype(np.int32)
+
+
+def draw_zones(image: np.ndarray, zones) -> None:
+    """Полигоны зон с полупрозрачной заливкой и счётчик свободных мест `3/10` (рисует на месте)."""
+    if not zones:
+        return
+    h, w = image.shape[:2]
+    scale = _scale(image)
+    polys = [zone_pixels(z.polygon, w, h) for z in zones]
+    overlay = image.copy()
+    for pts in polys:
+        cv2.fillPoly(overlay, [pts], ZONE_COLOR)
+    cv2.addWeighted(overlay, ZONE_FILL_ALPHA, image, 1 - ZONE_FILL_ALPHA, 0, dst=image)
+    thickness = max(2, round(2 * scale))
+    for zone, pts in zip(zones, polys):
+        cv2.polylines(image, [pts], True, ZONE_COLOR, thickness, cv2.LINE_AA)
+        top = pts[np.argmin(pts[:, 1])]
+        draw_label(image, f"{zone.free}/{zone.capacity}", int(top[0]), int(top[1]) - 4, ZONE_COLOR, scale)
+
+
+def draw_detections(frame: np.ndarray, detections: list[Detection], zones=()) -> np.ndarray:
     image = frame.copy()
+    draw_zones(image, zones)
     scale = _scale(image)
     thickness = max(2, round(2 * scale))
     for d in detections:

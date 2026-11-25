@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}{{ t('zone.title') }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+  <h1 class="h4 mb-0 me-auto">{{ t('zone.title') }}</h1>
+  {% if cameras %}
+  <form method="get" action="/admin/zones" class="d-flex align-items-center gap-2">
+    <label class="form-label mb-0 text-nowrap" for="zone-camera">{{ t('zone.camera') }}</label>
+    <select class="form-select form-select-sm" id="zone-camera" name="camera" onchange="this.form.submit()">
+      {% for c in cameras %}
+      <option value="{{ c.id }}" {% if camera and c.id == camera.id %}selected{% endif %}>{{ c.id }} · {{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  {% endif %}
+</div>
+
+{% if not camera %}
+<div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
+{% else %}
+{% if saved %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-check-circle"></i> {{ t('common.saved') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-xl-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-body d-flex align-items-center gap-2">
+        <i class="bi bi-camera-video"></i>
+        <span class="fw-semibold">{{ camera.name }}</span>
+        <span class="text-body-secondary small">{{ t('cam.id') }}: {{ camera.id }}</span>
+      </div>
+      <div class="sp-zone-wrap">
+        <canvas id="zone-canvas" class="sp-zone-canvas"
+                data-snapshot="/api/cameras/{{ camera.id }}/snapshot"
+                data-polygon="{{ form.polygon | tojson | forceescape }}"
+                data-others="{{ others | tojson | forceescape }}"></canvas>
+        <div id="zone-no-frame" class="sp-zone-no-frame d-none" role="status">
+          <i class="bi bi-camera-video-off"></i> {{ t('zone.no_frame') }}
+        </div>
+      </div>
+      <div class="card-body py-2 small text-body-secondary"><i class="bi bi-info-circle"></i> {{ t('zone.help') }}</div>
+    </div>
+  </div>
+
+  <div class="col-xl-4">
+    <div class="card border-0 shadow-sm mb-4">
+      <div class="list-group list-group-flush">
+        {% for z in zones %}
+        <a href="/admin/zones?camera={{ camera.id }}&zone={{ z.id }}"
+           class="list-group-item list-group-item-action d-flex align-items-center gap-2 {% if current and z.id == current.id %}active{% endif %}"
+           {% if current and z.id == current.id %}aria-current="true"{% endif %}>
+          <i class="bi bi-bounding-box-circles"></i>
+          <span class="me-auto text-truncate">{{ z.name }}</span>
+          <span class="badge {% if current and z.id == current.id %}text-bg-light{% else %}text-bg-secondary{% endif %}"
+                title="{{ t('zone.capacity') }}">{{ z.capacity }}</span>
+        </a>
+        {% endfor %}
+        <a href="/admin/zones?camera={{ camera.id }}&zone=new"
+           class="list-group-item list-group-item-action {% if not current %}active{% endif %}">
+          <i class="bi bi-plus-circle"></i> {{ t('zone.new') }}
+        </a>
+      </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 mb-3">{{ current.name if current else t('zone.new') }}</h2>
+        <form id="zone-form" method="post" action="{{ '/admin/zones/' ~ current.id if current else '/admin/zones' }}" novalidate>
+          {% if not current %}<input type="hidden" name="camera_id" value="{{ camera.id }}">{% endif %}
+          <input type="hidden" name="polygon" id="zone-polygon" value="{{ form.polygon | tojson | forceescape }}">
+          <div class="mb-3">
+            <label class="form-label" for="zone-name">{{ t('zone.name') }}</label>
+            <input class="form-control {% if errors.name %}is-invalid{% endif %}" id="zone-name" name="name"
+                   maxlength="100" value="{{ form.name }}" required>
+            {% if errors.name %}<div class="invalid-feedback">{{ t(errors.name) }}</div>{% endif %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="zone-capacity">{{ t('zone.capacity') }}</label>
+            <input class="form-control {% if errors.capacity %}is-invalid{% endif %}" id="zone-capacity" name="capacity"
+                   type="number" inputmode="numeric" min="{{ capacity_min }}" max="{{ capacity_max }}" step="1"
+                   value="{{ form.capacity }}" required>
+            {% if errors.capacity %}<div class="invalid-feedback">{{ t(errors.capacity, min=capacity_min, max=capacity_max) }}</div>{% endif %}
+          </div>
+          <div id="zone-points-error" class="alert alert-danger py-2 small {% if not errors.polygon %}d-none{% endif %}" role="alert">
+            <i class="bi bi-exclamation-triangle"></i> {{ t('zone.min_points') }}
+          </div>
+          <div class="d-flex flex-wrap gap-2">
+            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> {{ t('common.save') }}</button>
+            <button type="button" class="btn btn-outline-secondary" id="zone-clear"><i class="bi bi-eraser"></i> {{ t('zone.clear') }}</button>
+            {% if current %}
+            <button type="submit" form="zone-delete" class="btn btn-outline-danger ms-auto"><i class="bi bi-trash"></i> {{ t('common.delete') }}</button>
+            {% endif %}
+          </div>
+        </form>
+        {% if current %}
+        <form id="zone-delete" method="post" action="/admin/zones/{{ current.id }}/delete"
+              data-confirm="{{ t('common.confirm_delete') }}"></form>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{% if camera %}<script src="/static/zone_editor.js"></script>{% endif %}
+{% endblock %}
