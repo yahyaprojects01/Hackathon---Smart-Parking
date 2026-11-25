@@ -1,4 +1,4 @@
-"""Страницы: мониторинг (живое видео включённых камер) и личный кабинет (наполняется на этапе 10)."""
+"""Страницы: мониторинг (живое видео включённых камер) и аналитика (графики — этап 12)."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
@@ -30,6 +30,7 @@ def camera_status(request: Request, camera_id: PathId, user: User = Depends(staf
     return render(request, "_camera_status.html", {"cam": cam})
 
 
-@router.get("/cabinet")
-def cabinet(request: Request, user: User = Depends(require("admin", "recipient"))):
-    return render(request, "cabinet.html")
+@router.get("/analytics")
+def analytics(request: Request, user: User = Depends(require("admin", "operator", "recipient"))):
+    """Аналитика: доступ по матрице ARCHITECTURE 6.1 с этапа 10, графики — этап 12."""
+    return render(request, "analytics.html")

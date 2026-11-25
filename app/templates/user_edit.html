@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ t('users.title') }}{% endblock %}
+{% block content %}
+<nav class="mb-3"><a href="/admin/users" class="link-secondary text-decoration-none"><i class="bi bi-arrow-left"></i> {{ t('users.title') }}</a></nav>
+<div class="row"><div class="col-lg-7 col-xl-5">
+  <div class="card border-0 shadow-sm">
+    <div class="card-body">
+      <h1 class="h5 mb-1 text-break">{{ u.username }}</h1>
+      <p class="text-body-secondary small mb-4">
+        {{ t('role.' ~ u.role) }} ·
+        {{ t('users.active') }}: {{ t('common.yes') if u.is_active else t('common.no') }}
+      </p>
+      <form method="post" action="/admin/users/{{ u.id }}" novalidate autocomplete="off">
+        <div class="mb-3">
+          <label class="form-label" for="u-full-name">{{ t('users.full_name') }}</label>
+          <input class="form-control" id="u-full-name" name="full_name" maxlength="100" value="{{ form.full_name or '' }}">
+        </div>
+        {% set role_value = form.role %}
+        {% set role_locked = u.id == me.id %}
+        {% include "_user_role.html" %}
+        <div class="mb-3">
+          <label class="form-label" for="u-password">{{ t('users.new_password') }}</label>
+          <input class="form-control {% if errors.password %}is-invalid{% endif %}" id="u-password" name="password"
+                 type="password" autocomplete="new-password" placeholder="{{ t('users.password_keep') }}"
+                 aria-describedby="u-password-hint">
+          {% if errors.password %}<div class="invalid-feedback">{{ t(errors.password) }}</div>{% endif %}
+          <div class="form-text" id="u-password-hint">{{ t('users.password_hint') }}</div>
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> {{ t('common.save') }}</button>
+        <a href="/admin/users" class="btn btn-outline-secondary">{{ t('common.cancel') }}</a>
+      </form>
+    </div>
+  </div>
+</div></div>
+{% endblock %}

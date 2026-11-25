@@ -178,6 +178,8 @@
   "users.unblock": "Бұғаттан шығару",
   "users.username_taken": "Мұндай логин бұрыннан бар",
   "users.password_short": "Құпиясөз кемінде 8 таңбадан тұруы керек",
+  "users.password_long": "Құпиясөз тым ұзын",
+  "users.password_keep": "Құпиясөзді өзгертпеу үшін бос қалдырыңыз",
   "tg.header": "🅿️ Тұрақ аяқталды",
   "tg.plate": "Нөмір: {plate}",
   "tg.zone": "Аймақ: {zone}",

@@ -377,6 +377,10 @@
 
 **Карточка стоянки**: номер со статусом, зона, камера (ID и название), въезд, выезд, статус; кадр въезда и кадр выезда (на кадрах — рамка машины, дата, время и ID камеры, раздел 2.2). Пока стоянка активна, кадра выезда и расчёта ещё нет: кандидат кадра выезда в карточке не показывается. Расчёт завершённой стоянки — по снимку в записи (раздел 3.1): время на парковке, бесплатное время, платное время, оплачиваемых часов, тариф, к оплате; при `time_scale ≠ 1` — строка `session.calc_scale`. Форма исправления номера — у администратора и оператора; кнопка «Назад» ведёт в журнал, у получателя — в личный кабинет.
 
+**Личный кабинет**: фильтр периода (дата въезда «с» и «по») применяется через HTMX, как в журнале, и адрес с фильтром можно открыть заново. Над таблицей — итоги по всем завершённым стоянкам периода, а не только текущей страницы: `cabinet.total_period` (сумма), `cabinet.count`, `cabinet.free_count` (стоянки с суммой 0 ₸). Госномер — ссылка на карточку стоянки.
+
+**Пользователи** (`/admin/users`): список (логин, ФИО, роль, активен) и форма добавления: логин, ФИО, роль, пароль. Логин — от 1 до 64 символов, уникальный (`users.username_taken`), после создания не меняется. Пароль — не короче 8 символов (`users.password_short`) и не длиннее 72 байт в UTF-8 — предел bcrypt (`users.password_long`). Страница пользователя `/admin/users/{id}`: ФИО, роль, новый пароль (пустое поле — без изменений, `users.password_keep`). Кнопки «Заблокировать» и «Разблокировать» — в списке. Свою учётную запись администратор не блокирует (`users.self_block`) и роль себе не меняет, поэтому в системе всегда остаётся хотя бы один администратор. Роль и блокировка действуют со следующего запроса: заблокированного пользователя сразу перенаправляет на вход, смена роли сразу меняет доступ. Пароли в лог не пишутся.
+
 ### 6.2. Редактор зоны
 
 1. Администратор выбирает камеру; на `<canvas>` показывается текущий чистый кадр (`/api/cameras/{id}/snapshot` отдаёт `live/cam{id}_raw.jpg`). Если кадра нет (камера выключена или не в сети), выводится `zone.no_frame`.
@@ -451,7 +455,7 @@ smart-parking/
    ├─ static/                 vendor/ (Bootstrap, Bootstrap Icons, HTMX, Chart.js), zone_editor.js, css, favicon.svg
    ├─ locales/                ru.json, kk.json
    ├─ tools/                  eval_ocr.py (оценка точности OCR по папке кропов с разметкой, раздел 10)
-   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py, test_closing.py, test_settings_page.py, test_journal.py, test_session_card.py, test_export_xlsx.py, test_telegram.py, test_channels.py (внутри образа, запуск через pytest)
+   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py, test_closing.py, test_settings_page.py, test_journal.py, test_session_card.py, test_export_xlsx.py, test_telegram.py, test_channels.py, test_users.py, test_cabinet.py, test_access_matrix.py (внутри образа, запуск через pytest)
 ```
 
 Внутренние рабочие документы (`CLAUDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/CHECKLIST.md`, `docs/I18N.md`, `docs/README_DRAFT.md`, `docs/OPEN_QUESTIONS.md`) лежат в папке проекта, но в репозиторий не попадают (`.gitignore`): переводы переходят в `app/locales/`, черновик README — в `README.md`.

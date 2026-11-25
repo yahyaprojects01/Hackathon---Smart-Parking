@@ -67,7 +67,7 @@ def _parse_date(raw: str | None) -> date | None:
         return None
 
 
-def _ordered(query):
+def ordered(query):
     return query.order_by(ParkingSession.entry_at.desc(), ParkingSession.id.desc())
 
 
@@ -96,7 +96,7 @@ def journal(request: Request, plate: str | None = None, page: str | None = None,
     filters = Filters.parse(plate, params.get("from"), params.get("to"))
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = _ordered(filters.apply(select(ParkingSession), tz))
+        query = ordered(filters.apply(select(ParkingSession), tz))
         result = paginate(s, query, page_number(page))
         deliveries = last_deliveries(s, [r.id for r in result.items])
         zones = zone_names(s)
@@ -125,7 +125,7 @@ def journal_export(request: Request, plate: str | None = None, user: User = Depe
     now = utcnow()
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = _ordered(filters.apply(select(ParkingSession).where(ParkingSession.status == "closed"), tz))
+        query = ordered(filters.apply(select(ParkingSession).where(ParkingSession.status == "closed"), tz))
         rows = list(s.scalars(query))
         deliveries = last_deliveries(s, [r.id for r in rows])
         zones = zone_names(s)

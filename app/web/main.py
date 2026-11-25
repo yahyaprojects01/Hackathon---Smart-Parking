@@ -14,12 +14,15 @@ from starlette.middleware.sessions import SessionMiddleware
 from core.config import APP_DIR, secret_key, setup_logging
 from core.db import init_db
 from web import auth, telegram_sender
-from web.routes import cameras, channels, journal, live, pages, recognitions, settings, zones
+from web.routes import cabinet, cameras, channels, journal, live, pages, recognitions, settings, users, zones
 from web.templating import render
 
 log = logging.getLogger("web")
 
 SESSION_MAX_AGE = 12 * 3600  # 12 часов (ARCHITECTURE 7)
+# все маршруты приложения; матрица доступа (tests/test_access_matrix.py) сверяется с этим списком
+ROUTERS = [auth.router, pages.router, cameras.router, live.router, zones.router, recognitions.router,
+           settings.router, channels.router, journal.router, cabinet.router, users.router]
 
 
 def create_app(start_sender: bool = True) -> FastAPI:
@@ -48,15 +51,8 @@ def create_app(start_sender: bool = True) -> FastAPI:
         same_site="lax",
     )
     app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
-    app.include_router(auth.router)
-    app.include_router(pages.router)
-    app.include_router(cameras.router)
-    app.include_router(live.router)
-    app.include_router(zones.router)
-    app.include_router(recognitions.router)
-    app.include_router(settings.router)
-    app.include_router(channels.router)
-    app.include_router(journal.router)
+    for router in ROUTERS:
+        app.include_router(router)
 
     @app.exception_handler(auth.LoginRequired)
     async def _login_required(request: Request, _exc):

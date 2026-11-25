@@ -3,5 +3,26 @@
 {% block content %}
 <h1 class="h4 mb-1">{{ t('cabinet.title') }}</h1>
 <p class="text-body-secondary mb-4">{{ t('cabinet.intro') }}</p>
-<div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
+<form class="card border-0 shadow-sm mb-3" method="get" action="/cabinet" role="search"
+      hx-get="/cabinet" hx-target="#cabinet-results" hx-push-url="true"
+      hx-trigger="submit, change from:.sp-cab-date">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-sm-8 col-lg-5">
+      <span class="form-label d-block">{{ t('journal.filter_period') }}</span>
+      <div class="input-group">
+        <label class="input-group-text" for="cab-from">{{ t('common.from') }}</label>
+        <input class="form-control sp-cab-date" id="cab-from" name="from" type="date" value="{{ filters.date_from or '' }}">
+        <label class="input-group-text" for="cab-to">{{ t('common.to') }}</label>
+        <input class="form-control sp-cab-date" id="cab-to" name="to" type="date" value="{{ filters.date_to or '' }}">
+      </div>
+    </div>
+    <div class="col-lg-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> {{ t('common.search') }}</button>
+      <a class="btn btn-outline-secondary" href="/cabinet"><i class="bi bi-x-lg"></i> {{ t('common.reset') }}</a>
+    </div>
+  </div>
+</form>
+<div id="cabinet-results">
+{% include "_cabinet_results.html" %}
+</div>
 {% endblock %}

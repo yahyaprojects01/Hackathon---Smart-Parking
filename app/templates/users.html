@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ t('users.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('users.title') }}</h1>
+{% if saved %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-check-circle"></i> {{ t('common.saved') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+{% if message %}
+<div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ t(message) }}</div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-xxl-8">
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="users-table">
+          <thead class="table-light">
+            <tr>
+              <th>{{ t('users.username') }}</th>
+              <th>{{ t('users.full_name') }}</th>
+              <th>{{ t('users.role') }}</th>
+              <th class="text-center">{{ t('users.active') }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for u in users %}
+            <tr data-username="{{ u.username }}">
+              <td class="fw-semibold text-break">{{ u.username }}</td>
+              <td class="text-break">{{ u.full_name }}</td>
+              <td><span class="badge text-bg-secondary">{{ t('role.' ~ u.role) }}</span></td>
+              <td class="text-center">
+                {% if u.is_active %}<span class="badge text-bg-success">{{ t('common.yes') }}</span>
+                {% else %}<span class="badge text-bg-danger">{{ t('common.no') }}</span>{% endif %}
+              </td>
+              <td class="text-end text-nowrap">
+                <a class="btn btn-outline-secondary btn-sm" href="/admin/users/{{ u.id }}"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</a>
+                {% if u.id == me.id %}
+                <span class="d-inline-block" tabindex="0" title="{{ t('users.self_block') }}">
+                  <button type="button" class="btn btn-outline-danger btn-sm" disabled><i class="bi bi-lock"></i> {{ t('users.block') }}</button>
+                </span>
+                {% else %}
+                <form method="post" action="/admin/users/{{ u.id }}/active" class="d-inline">
+                  {% if u.is_active %}
+                  <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-lock"></i> {{ t('users.block') }}</button>
+                  {% else %}
+                  <input type="hidden" name="active" value="1">
+                  <button type="submit" class="btn btn-outline-success btn-sm"><i class="bi bi-unlock"></i> {{ t('users.unblock') }}</button>
+                  {% endif %}
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xxl-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 mb-3"><i class="bi bi-person-plus"></i> {{ t('common.add') }}</h2>
+        <form method="post" action="/admin/users" novalidate autocomplete="off">
+          <div class="mb-3">
+            <label class="form-label" for="u-username">{{ t('users.username') }}</label>
+            <input class="form-control {% if errors.username %}is-invalid{% endif %}" id="u-username" name="username"
+                   maxlength="64" value="{{ form.username or '' }}" autocomplete="off" required>
+            {% if errors.username %}<div class="invalid-feedback">{{ t(errors.username) }}</div>{% endif %}
+          </div>
+          <div class="mb-3">
+            <label class="form-label" for="u-full-name">{{ t('users.full_name') }}</label>
+            <input class="form-control" id="u-full-name" name="full_name" maxlength="100" value="{{ form.full_name or '' }}">
+          </div>
+          {% set role_value = form.role %}
+          {% include "_user_role.html" %}
+          <div class="mb-3">
+            <label class="form-label" for="u-password">{{ t('login.password') }}</label>
+            <input class="form-control {% if errors.password %}is-invalid{% endif %}" id="u-password" name="password"
+                   type="password" autocomplete="new-password" required aria-describedby="u-password-hint">
+            {% if errors.password %}<div class="invalid-feedback">{{ t(errors.password) }}</div>{% endif %}
+            <div class="form-text" id="u-password-hint">{{ t('users.password_hint') }}</div>
+          </div>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> {{ t('common.add') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

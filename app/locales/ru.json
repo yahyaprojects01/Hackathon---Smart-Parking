@@ -178,6 +178,8 @@
   "users.unblock": "Разблокировать",
   "users.username_taken": "Такой логин уже занят",
   "users.password_short": "Пароль должен быть не короче 8 символов",
+  "users.password_long": "Пароль слишком длинный",
+  "users.password_keep": "Оставьте пустым, чтобы не менять пароль",
   "tg.header": "🅿️ Стоянка завершена",
   "tg.plate": "Номер: {plate}",
   "tg.zone": "Зона: {zone}",
