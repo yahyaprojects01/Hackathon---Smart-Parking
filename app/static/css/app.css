@@ -11,3 +11,12 @@
 @media (max-width: 1199.98px) {
   .sp-navbar .navbar-collapse .d-flex { flex-wrap: wrap; padding: .5rem 0 .25rem; }
 }
+.sp-live { background: #111; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0 0 var(--bs-card-inner-border-radius) var(--bs-card-inner-border-radius); }
+.sp-live-img { width: 100%; height: 100%; object-fit: contain; color: #adb5bd; font-size: .875rem; }
+.sp-source { word-break: break-all; }
+/* 1200–1399 px: меню в одну строку, имя пользователя и подпись «Выйти» — только значками */
+@media (min-width: 1200px) and (max-width: 1399.98px) {
+  .sp-wide-only { display: none; }
+  .sp-navbar { --bs-navbar-nav-link-padding-x: .35rem; --bs-navbar-brand-margin-end: .75rem; }
+  .sp-navbar .navbar-collapse > .d-flex { gap: .5rem !important; }
+}

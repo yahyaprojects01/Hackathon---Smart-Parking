@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}{{ t('cam.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('cam.title') }}</h1>
+<div class="row g-4">
+  <div class="col-xxl-8">
+    <div class="card border-0 shadow-sm">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>{{ t('cam.id') }}</th>
+              <th>{{ t('cam.name') }}</th>
+              <th>{{ t('cam.source') }}</th>
+              <th>{{ t('cam.status') }}</th>
+              <th>{{ t('cam.resolution') }}</th>
+              <th>{{ t('cam.last_frame') }}</th>
+              <th class="text-center">{{ t('cam.loop') }}</th>
+              <th class="text-center">{{ t('cam.enabled') }}</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+          {% for cam in cameras %}
+            <tr>
+              <td class="fw-semibold">{{ cam.id }}</td>
+              <td>{{ cam.name }}</td>
+              <td><code class="sp-source">{{ mask(cam.source_url) }}</code></td>
+              <td>
+                {% if cam.status == 'online' %}
+                <span class="badge text-bg-success"><i class="bi bi-broadcast"></i> {{ t('mon.camera_online') }}</span>
+                {% else %}
+                <span class="badge text-bg-secondary"><i class="bi bi-camera-video-off"></i> {{ t('mon.camera_offline') }}</span>
+                {% endif %}
+              </td>
+              <td>{% if cam.frame_width %}{{ cam.frame_width }}×{{ cam.frame_height }}{% endif %}</td>
+              <td class="text-nowrap">{{ fmt_dt(cam.last_frame_at) }}</td>
+              <td class="text-center">{{ t('common.yes') if cam.loop else t('common.no') }}</td>
+              <td class="text-center">
+                <form method="post" action="/admin/cameras/{{ cam.id }}/enabled" class="d-inline-flex justify-content-center">
+                  <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="1"
+                           aria-label="{{ t('cam.enabled') }}" {% if cam.enabled %}checked{% endif %}
+                           onchange="this.form.submit()">
+                  </div>
+                </form>
+              </td>
+              <td class="text-end"><a class="btn btn-outline-secondary btn-sm" href="/admin/cameras/{{ cam.id }}"><i class="bi bi-pencil"></i> {{ t('common.edit') }}</a></td>
+            </tr>
+          {% else %}
+            <tr><td colspan="9" class="text-body-secondary">{{ t('common.no_data') }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-xxl-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-body">
+        <h2 class="h6 mb-3"><i class="bi bi-plus-circle"></i> {{ t('common.add') }}</h2>
+        <form method="post" action="/admin/cameras" novalidate>
+          {% set f = form %}
+          {% include "_camera_fields.html" %}
+          <button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> {{ t('common.add') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -138,6 +138,7 @@
   "cam.last_frame": "Последний кадр",
   "cam.id": "ID камеры",
   "cam.loop": "Повторять видеофайл по кругу",
+  "cam.source_invalid": "Нужен адрес rtsp://… или путь к видеофайлу в /data/videos/",
   "zone.title": "Зоны парковки",
   "zone.name": "Название зоны",
   "zone.capacity": "Количество мест",

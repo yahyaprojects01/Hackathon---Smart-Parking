@@ -12,7 +12,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from core.config import APP_DIR, secret_key, setup_logging
 from core.db import init_db
 from web import auth
-from web.routes import pages
+from web.routes import cameras, live, pages
 from web.templating import render
 
 log = logging.getLogger("web")
@@ -42,6 +42,8 @@ def create_app() -> FastAPI:
     app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
     app.include_router(auth.router)
     app.include_router(pages.router)
+    app.include_router(cameras.router)
+    app.include_router(live.router)
 
     @app.exception_handler(auth.LoginRequired)
     async def _login_required(request: Request, _exc):

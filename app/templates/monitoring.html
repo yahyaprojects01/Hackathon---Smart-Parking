@@ -2,5 +2,55 @@
 {% block title %}{{ t('mon.title') }}{% endblock %}
 {% block content %}
 <h1 class="h4 mb-4">{{ t('mon.title') }}</h1>
+{% if not cameras %}
 <div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
+{% endif %}
+<div class="row g-4">
+{% for cam in cameras %}
+  <div class="col-xl-8">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-body d-flex flex-wrap align-items-center gap-2">
+        <i class="bi bi-camera-video"></i>
+        <span class="fw-semibold">{{ cam.name }}</span>
+        <span class="text-body-secondary small">{{ t('cam.id') }}: {{ cam.id }}</span>
+        <span class="ms-auto">{% include "_camera_status.html" %}</span>
+      </div>
+      <div class="sp-live">
+        <img class="sp-live-img" src="/api/cameras/{{ cam.id }}/live.mjpeg" alt="{{ t('mon.live') }} — {{ cam.name }}">
+      </div>
+    </div>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+// Живое видео переподключается само после обрыва (перезапуск web, сбой сети или туннеля).
+document.querySelectorAll('.sp-live-img').forEach(function (img) {
+  var base = img.getAttribute('src');
+  var pending = false;
+  function reconnect() {
+    if (pending) return;
+    pending = true;
+    setTimeout(function () { pending = false; img.src = base + '?r=' + Date.now(); }, 2000);
+  }
+  img.addEventListener('error', reconnect);
+  // Обрыв потока после первого кадра не даёт error: картинка становится «сломанной»
+  // либо замирает. Раз в 5 с: сломана — переподключение; кадр не менялся 15 с — тоже.
+  var canvas = document.createElement('canvas');
+  canvas.width = 32; canvas.height = 18;
+  var ctx = canvas.getContext('2d', {willReadFrequently: true});
+  var last = '', same = 0;
+  setInterval(function () {
+    if (document.hidden || pending) return;
+    if (img.complete && !img.naturalWidth) { reconnect(); return; }
+    if (!img.naturalWidth) return;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    var sig = ctx.getImageData(0, 0, canvas.width, canvas.height).data.join(',');
+    same = sig === last ? same + 1 : 0;
+    last = sig;
+    if (same >= 3) { same = 0; reconnect(); }
+  }, 5000);
+});
+</script>
 {% endblock %}

@@ -138,6 +138,7 @@
   "cam.last_frame": "Соңғы кадр",
   "cam.id": "Камера ID",
   "cam.loop": "Бейнефайлды қайталап ойнату",
+  "cam.source_invalid": "rtsp://… мекенжайы немесе /data/videos/ ішіндегі бейнефайл жолы қажет",
   "zone.title": "Тұрақ аймақтары",
   "zone.name": "Аймақ атауы",
   "zone.capacity": "Орын саны",

@@ -1,0 +1,21 @@
+# Эмулятор IP-камеры для демо (ARCHITECTURE 2.5): ролик из /videos транслируется по кругу как RTSP-поток.
+# Камера в системе: rtsp://camera:8554/demo. Смена ролика: заменить файл, затем docker compose restart camera.
+logLevel: info
+
+rtsp: yes
+rtspAddress: :8554
+rtspTransports: [tcp]
+rtmp: no
+hls: no
+webrtc: no
+srt: no
+api: no
+metrics: no
+pprof: no
+playback: no
+moq: no
+
+paths:
+  demo:
+    runOnInit: ffmpeg -hide_banner -loglevel error -re -stream_loop -1 -i /videos/demo.mp4 -c copy -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH
+    runOnInitRestart: yes

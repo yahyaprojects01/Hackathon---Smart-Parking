@@ -9,6 +9,7 @@ from core.config import APP_DIR
 from core.db import get_settings, session
 from core.i18n import normalize_lang, translate
 from core.models import User
+from core.timeutil import fmt_datetime
 
 # (ключ перевода, путь, роли) — ARCHITECTURE 6.1
 NAV_MAIN = [
@@ -47,7 +48,8 @@ def _context(request: Request) -> dict:
     lang = request_lang(request)
     user = _user(request)
     with session() as s:
-        scale = get_settings(s)["time_scale"]
+        settings = get_settings(s)
+    scale = settings["time_scale"]
     nav = [(k, p) for k, p, roles in NAV_MAIN if user and user.role in roles]
     return {
         "lang": lang,
@@ -57,6 +59,7 @@ def _context(request: Request) -> dict:
         "nav_admin": NAV_ADMIN if user and user.role == "admin" else [],
         "demo_scale": scale if scale != 1 else None,
         "path": request.url.path,
+        "fmt_dt": partial(fmt_datetime, tz_name=settings["timezone"]),
     }
 
 

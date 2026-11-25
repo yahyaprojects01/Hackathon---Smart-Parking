@@ -1,5 +1,5 @@
 # Smart Parking (ARCHITECTURE 1). Запуск: docker compose up -d --build
-# Профиль demo добавляет публичную ссылку для жюри: docker compose --profile demo up -d
+# Профиль demo добавляет эмулятор камеры и публичную ссылку для жюри: docker compose --profile demo up -d
 
 x-app: &app
   build: ./app
@@ -27,6 +27,15 @@ services:
     command: ["python", "-m", "worker.main"]
     environment:
       DATA_DIR: /data
+
+  camera:
+    # эмулятор IP-камеры для демо (ARCHITECTURE 2.5): rtsp://camera:8554/demo, порт наружу не открыт
+    image: bluenviron/mediamtx:1.21.4-ffmpeg
+    profiles: ["demo"]
+    volumes:
+      - ./camera/mediamtx.yml:/mediamtx.yml:ro
+      - ./data/videos:/videos:ro
+    restart: unless-stopped
 
   cloudflared:
     image: cloudflare/cloudflared:2026.10.7

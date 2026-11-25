@@ -127,7 +127,7 @@
 
 Доступа к камерам УЦТ участникам не дают: организатор поручил работать с данными из открытого доступа (ответ от 25.11.2026, раздел 11, допущение 14). Система при этом работает с настоящим RTSP-потоком, как с IP-камерой на пилоте:
 
-- **Сервис `camera`** (профиль `demo`): образ `bluenviron/mediamtx:1.21.4-ffmpeg` — RTSP-сервер MediaMTX со встроенным FFmpeg. Конфиг `camera/mediamtx.yml` лежит в репозитории: каждый путь при старте запускает `ffmpeg -re -stream_loop -1 -i /videos/<ролик>.mp4 -c copy -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH` и перезапускает его при падении (`runOnInitRestart: yes`). Папка `./data/videos` монтируется в `/videos` только для чтения.
+- **Сервис `camera`** (профиль `demo`): образ `bluenviron/mediamtx:1.21.4-ffmpeg` — RTSP-сервер MediaMTX со встроенным FFmpeg. Конфиг `camera/mediamtx.yml` лежит в репозитории: каждый путь при старте запускает `ffmpeg -re -stream_loop -1 -i /videos/<ролик>.mp4 -c copy -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH` и перезапускает его при падении (`runOnInitRestart: yes`). Папка `./data/videos` монтируется в `/videos` только для чтения. Включён только RTSP по TCP (`rtspTransports: [tcp]`), остальные протоколы MediaMTX выключены; порт наружу не открыт, `worker` обращается к `camera:8554` внутри сети Docker и читает поток по TCP (`OPENCV_FFMPEG_CAPTURE_OPTIONS=rtsp_transport;tcp`).
 - **Два демо-ролика** (H.264, без звука; этап 11 плана), у каждого свой ракурс, поэтому это две камеры со своими зонами:
   - `demo.mp4` → путь `demo`, камера «Демо: парковка» — въезд к шлагбауму (ролики AGH): полный цикл «въезд → стоянка → выезд → расчёт → Telegram»;
   - `kz.mp4` → путь `kz`, камера «Демо: номера РК» — открытые видео с номерами РК: распознавание казахстанских номеров на видео.
@@ -366,7 +366,7 @@
 
 ### 6.3. Живое видео
 
-`/api/cameras/{id}/live.mjpeg` — MJPEG-поток: `web` отдаёт `live/cam{id}.jpg` 5 раз в секунду. Видео не перекодируется, нагрузка минимальная. `/api/cameras/{id}/live.jpg` отдаёт один текущий кадр с разметкой. Работа MJPEG через туннель `cloudflared` проверяется на этапе 3 плана; если он не проходит, страница мониторинга раз в 0,5 с перезагружает `<img>` из `live.jpg` (план, «Запасные решения»).
+`/api/cameras/{id}/live.mjpeg` — MJPEG-поток: `web` 5 раз в секунду проверяет `live/cam{id}.jpg` и отправляет кадр, если он обновился. Видео не перекодируется, нагрузка минимальная. `/api/cameras/{id}/live.jpg` отдаёт один текущий кадр с разметкой. MJPEG через туннель `cloudflared` проверен на этапе 3: кадры идут с той же частотой, что и обработка (запасной вариант с перезагрузкой `<img>` из `live.jpg` — в плане, «Запасные решения»). Страница мониторинга сама переподключает поток: при ошибке, при «сломанной» картинке (Chrome так обозначает оборванный MJPEG без события `error`) и если кадр не менялся 15 с.
 
 ### 6.4. Выгрузка Excel
 
@@ -422,14 +422,14 @@ smart-parking/
    ├─ Dockerfile              один образ для web и worker
    ├─ requirements.lock.txt
    ├─ models/                 веса ONNX (Git LFS)
-   ├─ core/                   общее: config, db, models (SQLAlchemy), tariff, plates (шаблоны РК), i18n, add_camera
+   ├─ core/                   общее: config, db, models (SQLAlchemy), tariff, plates (шаблоны РК), i18n, timeutil (показ времени в часовом поясе настроек), add_camera
    ├─ worker/                 main, video_source, detector, tracker, plate_reader, sessions, live_frame
    ├─ web/                    main, auth, routes/, telegram_sender, export_xlsx, analytics
    ├─ templates/              Jinja2
    ├─ static/                 vendor/ (Bootstrap, Bootstrap Icons, HTMX, Chart.js), zone_editor.js, css, favicon.svg
    ├─ locales/                ru.json, kk.json
    ├─ tools/                  eval_ocr.py (оценка точности OCR по папке кропов с разметкой, раздел 10)
-   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py (внутри образа, запуск через pytest)
+   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py (внутри образа, запуск через pytest)
 ```
 
 Внутренние рабочие документы (`CLAUDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/CHECKLIST.md`, `docs/I18N.md`, `docs/README_DRAFT.md`, `docs/OPEN_QUESTIONS.md`) лежат в папке проекта, но в репозиторий не попадают (`.gitignore`): переводы переходят в `app/locales/`, черновик README — в `README.md`.
