@@ -32,6 +32,51 @@ def test_tariff_200(seconds, paid, amount):
     assert calculate_seconds(seconds, 200, 15) == Charge(seconds, paid, amount)
 
 
+# Те же 11 длительностей из ARCHITECTURE 3.2 при бесплатном времени 0 и 30 мин (тариф 100 ₸/ч)
+FREE_0_CASES = [
+    (0, 0, 0),
+    (899, 899, 100),
+    (900, 900, 100),
+    (901, 901, 100),
+    (960, 960, 100),
+    (4500, 4500, 200),
+    (4501, 4501, 200),
+    (4560, 4560, 200),
+    (8100, 8100, 300),
+    (11100, 11100, 400),
+    (86400, 86400, 2400),
+]
+FREE_30_CASES = [
+    (0, 0, 0),
+    (899, 0, 0),
+    (900, 0, 0),
+    (901, 0, 0),
+    (960, 0, 0),
+    (4500, 2700, 100),
+    (4501, 2701, 100),
+    (4560, 2760, 100),
+    (8100, 6300, 200),
+    (11100, 9300, 300),
+    (86400, 84600, 2400),
+]
+
+
+def test_same_durations_in_all_tables():
+    durations = [s for s, _, _ in BASE_CASES]
+    assert [s for s, _, _ in FREE_0_CASES] == durations
+    assert [s for s, _, _ in FREE_30_CASES] == durations
+
+
+@pytest.mark.parametrize("seconds,paid,amount", FREE_0_CASES)
+def test_base_cases_free_0(seconds, paid, amount):
+    assert calculate_seconds(seconds, 100, 0) == Charge(seconds, paid, amount)
+
+
+@pytest.mark.parametrize("seconds,paid,amount", FREE_30_CASES)
+def test_base_cases_free_30(seconds, paid, amount):
+    assert calculate_seconds(seconds, 100, 30) == Charge(seconds, paid, amount)
+
+
 @pytest.mark.parametrize(
     "seconds,paid,amount",
     [(0, 0, 0), (1, 1, 100), (900, 900, 100), (3600, 3600, 100), (3601, 3601, 200), (86400, 86400, 2400)],
