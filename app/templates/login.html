@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ t('login.title') }}{% endblock %}
+{% block main_class %}container py-5{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-12 col-sm-9 col-md-6 col-lg-4">
+    <div class="text-center mb-4">
+      <div class="sp-logo sp-logo-lg mx-auto mb-3">P</div>
+      <h1 class="h4 mb-1">{{ t('app.title') }}</h1>
+      <p class="text-body-secondary mb-0">{{ t('app.subtitle') }}</p>
+    </div>
+    <div class="card shadow-sm border-0">
+      <div class="card-body p-4">
+        <h2 class="h5 mb-3">{{ t('login.title') }}</h2>
+        {% if error %}<div class="alert alert-danger py-2" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ t(error) }}</div>{% endif %}
+        {% if message %}<div class="alert alert-info py-2" role="status">{{ t(message) }}</div>{% endif %}
+        <form method="post" action="/login" novalidate>
+          <div class="mb-3">
+            <label class="form-label" for="username">{{ t('login.username') }}</label>
+            <input class="form-control" id="username" name="username" autocomplete="username" required autofocus value="{{ username or '' }}">
+          </div>
+          <div class="mb-4">
+            <label class="form-label" for="password">{{ t('login.password') }}</label>
+            <input class="form-control" id="password" name="password" type="password" autocomplete="current-password" required>
+          </div>
+          <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-in-right"></i> {{ t('login.submit') }}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

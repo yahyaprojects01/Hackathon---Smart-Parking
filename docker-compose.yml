@@ -1,0 +1,36 @@
+# Smart Parking (ARCHITECTURE 1). Запуск: docker compose up -d --build
+# Профиль demo добавляет публичную ссылку для жюри: docker compose --profile demo up -d
+
+x-app: &app
+  build: ./app
+  image: smart-parking:latest
+  volumes:
+    - ./data:/data
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    # один процесс uvicorn: отправщик Telegram работает внутри web (ARCHITECTURE 1)
+    command: ["uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATA_DIR: /data
+      SECRET_KEY: ${SECRET_KEY:?SECRET_KEY не задан в .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD не задан в .env}
+    ports:
+      # по умолчанию только с этого компьютера; на сервере WEB_BIND=0.0.0.0 (ARCHITECTURE 7)
+      - "${WEB_BIND:-127.0.0.1}:8000:8000"
+
+  worker:
+    <<: *app
+    command: ["python", "-m", "worker.main"]
+    environment:
+      DATA_DIR: /data
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7
+    profiles: ["demo"]
+    command: ["tunnel", "--no-autoupdate", "--url", "http://web:8000"]
+    depends_on:
+      - web

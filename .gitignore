@@ -1,0 +1,26 @@
+# Секреты и локальные данные
+.env
+data/
+hackathon-kit/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Локальные инструменты
+.claude/
+.playwright-mcp/
+
+# Видео и PDF (ТЗ получено из закрытого чата)
+*.avi
+*.mp4
+*.pdf
+
+# Внутренние рабочие документы (ARCHITECTURE 9)
+CLAUDE.md
+docs/IMPLEMENTATION_PLAN.md
+docs/CHECKLIST.md
+docs/I18N.md
+docs/README_DRAFT.md
+docs/OPEN_QUESTIONS.md

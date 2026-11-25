@@ -1,0 +1,62 @@
+"""Веб-сервер FastAPI. Запуск: uvicorn web.main:app (один процесс, ARCHITECTURE 1)."""
+
+import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.sessions import SessionMiddleware
+
+from core.config import APP_DIR, secret_key, setup_logging
+from core.db import init_db
+from web import auth
+from web.routes import pages
+from web.templating import render
+
+log = logging.getLogger("web")
+
+SESSION_MAX_AGE = 12 * 3600  # 12 часов (ARCHITECTURE 7)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    setup_logging()
+    init_db()
+    auth.ensure_admin()
+    log.info("web started")
+    yield
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+    # cookie подписана SECRET_KEY, HttpOnly (по умолчанию в Starlette), SameSite=Lax
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=secret_key(),
+        session_cookie="sp_session",
+        max_age=SESSION_MAX_AGE,
+        same_site="lax",
+    )
+    app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+    app.include_router(auth.router)
+    app.include_router(pages.router)
+
+    @app.exception_handler(auth.LoginRequired)
+    async def _login_required(request: Request, _exc):
+        return RedirectResponse("/login?required=1", status_code=303)
+
+    @app.exception_handler(auth.Forbidden)
+    async def _forbidden(request: Request, _exc):
+        return render(request, "error.html", {"message": "login.forbidden"}, status_code=403)
+
+    @app.exception_handler(StarletteHTTPException)
+    async def _http_error(request: Request, exc: StarletteHTTPException):
+        key = "common.not_found" if exc.status_code == 404 else "common.error"
+        return render(request, "error.html", {"message": key}, status_code=exc.status_code)
+
+    return app
+
+
+app = create_app()

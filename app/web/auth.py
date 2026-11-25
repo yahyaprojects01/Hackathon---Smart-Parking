@@ -1,0 +1,156 @@
+"""Вход, выход, смена языка, проверка роли (ARCHITECTURE 6.1, 7)."""
+
+import logging
+from urllib.parse import urlsplit
+
+import bcrypt
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import func, select
+
+from core.config import admin_credentials
+from core.db import session
+from core.i18n import normalize_lang
+from core.models import LANGUAGES, User
+from web.templating import render
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+MIN_PASSWORD_LEN = 8
+_BCRYPT_MAX_BYTES = 72
+# Хеш для сравнения, когда логина нет: время ответа не выдаёт существование логина.
+_DUMMY_HASH = bcrypt.hashpw(b"dummy-password", bcrypt.gensalt()).decode()
+
+
+class LoginRequired(Exception):
+    pass
+
+
+class Forbidden(Exception):
+    pass
+
+
+def hash_password(password: str) -> str:
+    raw = password.encode("utf-8")
+    if len(raw) > _BCRYPT_MAX_BYTES:
+        raise ValueError("password too long")
+    return bcrypt.hashpw(raw, bcrypt.gensalt()).decode()
+
+
+def verify_password(password: str, password_hash: str) -> bool:
+    raw = password.encode("utf-8")
+    if len(raw) > _BCRYPT_MAX_BYTES:
+        return False
+    try:
+        return bcrypt.checkpw(raw, password_hash.encode())
+    except ValueError:
+        return False
+
+
+def ensure_admin() -> None:
+    """Первый администратор из ADMIN_USERNAME / ADMIN_PASSWORD, если пользователей ещё нет."""
+    username, password = admin_credentials()
+    with session() as s:
+        if s.scalar(select(func.count()).select_from(User)):
+            return
+        if len(password) < MIN_PASSWORD_LEN:
+            log.error("ADMIN_PASSWORD не задан или короче %d символов: администратор не создан", MIN_PASSWORD_LEN)
+            return
+        s.add(User(username=username, password_hash=hash_password(password), role="admin", full_name="", language="ru"))
+        s.commit()
+        log.info("Создан первый администратор: %s", username)
+
+
+def current_user(request: Request) -> User | None:
+    uid = request.session.get("uid")
+    if not uid:
+        return None
+    with session() as s:
+        user = s.get(User, uid)
+    if user is None or not user.is_active:
+        request.session.pop("uid", None)
+        return None
+    return user
+
+
+def require(*roles: str):
+    """Зависимость FastAPI: пользователь вошёл и его роль разрешена для маршрута."""
+
+    def dependency(request: Request) -> User:
+        user = current_user(request)
+        if user is None:
+            raise LoginRequired()
+        if user.role not in roles:
+            raise Forbidden()
+        request.state.user = user
+        return user
+
+    return dependency
+
+
+def home_for(user: User) -> str:
+    return "/cabinet" if user.role == "recipient" else "/"
+
+
+@router.get("/login")
+def login_page(request: Request, required: int = 0):
+    user = current_user(request)
+    if user is not None:
+        return RedirectResponse(home_for(user), status_code=303)
+    return render(request, "login.html", {"message": "login.required" if required else None})
+
+
+@router.post("/login")
+def login_submit(request: Request, username: str = Form(""), password: str = Form("")):
+    username = username.strip()
+    with session() as s:
+        user = s.scalar(select(User).where(User.username == username))
+        ok = verify_password(password, user.password_hash if user else _DUMMY_HASH)
+        if not (user and ok and user.is_active):
+            log.info("Неудачный вход: %s", username[:64])
+            return render(request, "login.html", {"error": "login.error", "username": username}, status_code=401)
+        # язык, выбранный на странице входа, сохраняется в учётной записи
+        lang = normalize_lang(request.session.get("lang") or user.language)
+        user.language = lang
+        s.commit()
+        request.session.clear()
+        request.session["uid"] = user.id
+        request.session["lang"] = lang
+        log.info("Вход: %s (%s)", user.username, user.role)
+        return RedirectResponse(home_for(user), status_code=303)
+
+
+@router.get("/logout")
+def logout(request: Request):
+    lang = request.session.get("lang")
+    request.session.clear()
+    if lang:
+        request.session["lang"] = lang
+    return RedirectResponse("/login", status_code=303)
+
+
+def _safe_back(referer: str | None) -> str:
+    """Возврат на страницу, где переключили язык; только путь этого же сайта."""
+    if not referer:
+        return "/"
+    parts = urlsplit(referer)
+    path = parts.path or "/"
+    if not path.startswith("/") or path.startswith("//") or path.startswith("/lang/"):
+        return "/"
+    return path + (f"?{parts.query}" if parts.query else "")
+
+
+@router.get("/lang/{code}")
+def set_language(request: Request, code: str):
+    if code not in LANGUAGES:
+        raise HTTPException(status_code=404)
+    request.session["lang"] = code
+    uid = request.session.get("uid")
+    if uid:
+        with session() as s:
+            user = s.get(User, uid)
+            if user is not None:
+                user.language = code
+                s.commit()
+    return RedirectResponse(_safe_back(request.headers.get("referer")), status_code=303)

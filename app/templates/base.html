@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ t('app.title') }}{% endblock %} · {{ t('app.title') }}</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="bg-body-tertiary">
+<nav class="navbar navbar-expand-xl navbar-dark bg-dark sp-navbar">
+  <div class="container-fluid">
+    <a class="navbar-brand d-flex align-items-center gap-2" href="{{ '/' if not user else ('/cabinet' if user.role == 'recipient' else '/') }}">
+      <span class="sp-logo">P</span><span>{{ t('app.title') }}</span>
+    </a>
+    {% if user %}
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#spNav" aria-controls="spNav" aria-expanded="false">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="spNav">
+      <ul class="navbar-nav me-auto">
+        {% for key, href in nav %}
+        <li class="nav-item"><a class="nav-link {% if path == href %}active{% endif %}" href="{{ href }}">{{ t(key) }}</a></li>
+        {% endfor %}
+        {% if nav_admin %}
+        <li class="nav-item dropdown">
+          <a class="nav-link dropdown-toggle {% if path.startswith('/admin') %}active{% endif %}" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">{{ t('nav.admin') }}</a>
+          <ul class="dropdown-menu">
+            {% for key, href in nav_admin %}
+            <li><a class="dropdown-item" href="{{ href }}">{{ t(key) }}</a></li>
+            {% endfor %}
+          </ul>
+        </li>
+        {% endif %}
+      </ul>
+      <div class="d-flex align-items-center gap-3">
+        {% include "_lang.html" %}
+        <span class="navbar-text small text-light">
+          <i class="bi bi-person-circle"></i> {{ user.full_name or user.username }}
+          <span class="badge text-bg-secondary ms-1">{{ t('role.' ~ user.role) }}</span>
+        </span>
+        <a class="btn btn-outline-light btn-sm" href="/logout"><i class="bi bi-box-arrow-right"></i> {{ t('nav.logout') }}</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="ms-auto">{% include "_lang.html" %}</div>
+    {% endif %}
+  </div>
+</nav>
+{% if demo_scale %}
+<div class="alert alert-warning rounded-0 border-0 border-bottom border-warning-subtle mb-0 py-2 text-center fw-semibold sp-demo-banner" role="status">
+  <i class="bi bi-lightning-charge-fill"></i> {{ t('common.demo_banner', k=demo_scale) }}
+</div>
+{% endif %}
+<main class="{% block main_class %}container-fluid py-4 px-lg-4{% endblock %}">
+{% block content %}{% endblock %}
+</main>
+<script src="/static/vendor/bootstrap/bootstrap.bundle.min.js"></script>
+<script src="/static/vendor/htmx/htmx.min.js"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

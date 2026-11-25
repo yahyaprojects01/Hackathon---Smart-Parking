@@ -1,0 +1,104 @@
+"""Подключение SQLite (WAL), создание схемы, настройки по умолчанию (ARCHITECTURE 4)."""
+
+import logging
+import time
+
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
+
+from core.config import data_dir, db_path
+from core.models import Base, Setting
+
+log = logging.getLogger(__name__)
+
+# Значения по умолчанию таблицы settings (ARCHITECTURE 4). Хранятся строками.
+DEFAULT_SETTINGS: dict[str, str] = {
+    "tariff_per_hour": "100",
+    "free_minutes": "15",
+    "time_scale": "1",
+    "enter_confirm_sec": "10",
+    "exit_confirm_sec": "20",
+    "process_fps": "2",
+    "timezone": "Asia/Almaty",
+    "telegram_enabled": "false",
+    "telegram_bot_token": "",
+    "telegram_chat_id": "",
+    "telegram_language": "ru",
+}
+
+INT_SETTINGS = {"tariff_per_hour", "free_minutes", "time_scale", "enter_confirm_sec", "exit_confirm_sec", "process_fps"}
+BOOL_SETTINGS = {"telegram_enabled"}
+
+_engine: Engine | None = None
+_session_factory: sessionmaker | None = None
+
+
+def _on_connect(dbapi_conn, _record) -> None:
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA foreign_keys=ON")
+    cur.execute("PRAGMA busy_timeout=10000")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.close()
+
+
+def engine() -> Engine:
+    global _engine, _session_factory
+    if _engine is None:
+        data_dir().mkdir(parents=True, exist_ok=True)
+        _engine = create_engine(f"sqlite:///{db_path()}", connect_args={"timeout": 10})
+        event.listen(_engine, "connect", _on_connect)
+        _session_factory = sessionmaker(_engine, expire_on_commit=False)
+    return _engine
+
+
+def reset_engine() -> None:
+    """Для тестов: закрыть подключение, чтобы следующий вызов открыл новую БД."""
+    global _engine, _session_factory
+    if _engine is not None:
+        _engine.dispose()
+    _engine = None
+    _session_factory = None
+
+
+def session() -> Session:
+    engine()
+    assert _session_factory is not None
+    return _session_factory()
+
+
+def init_db() -> None:
+    """Схема и настройки по умолчанию. Безопасно вызывать из web и worker одновременно."""
+    for attempt in range(5):
+        try:
+            Base.metadata.create_all(engine())
+            with session() as s:
+                for key, value in DEFAULT_SETTINGS.items():
+                    s.execute(sqlite_insert(Setting).values(key=key, value=value).on_conflict_do_nothing())
+                s.commit()
+            return
+        except OperationalError as e:
+            # второй сервис мог создавать те же таблицы в этот момент
+            log.warning("init_db: попытка %d не удалась: %s", attempt + 1, e.orig)
+            time.sleep(1)
+    raise RuntimeError("Не удалось инициализировать БД")
+
+
+def get_settings(s: Session) -> dict:
+    raw = dict(DEFAULT_SETTINGS)
+    raw.update({row.key: row.value for row in s.scalars(select(Setting))})
+    out: dict = {}
+    for key, value in raw.items():
+        if key in INT_SETTINGS:
+            try:
+                out[key] = int(value)
+            except ValueError:
+                out[key] = int(DEFAULT_SETTINGS[key])
+        elif key in BOOL_SETTINGS:
+            out[key] = value == "true"
+        else:
+            out[key] = value
+    return out
