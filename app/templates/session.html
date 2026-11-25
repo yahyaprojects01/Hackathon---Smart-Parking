@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ t('session.title', id=r.id) }}{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap align-items-center gap-3 mb-4">
+  <a class="btn btn-outline-secondary btn-sm" href="{{ back_url }}"><i class="bi bi-chevron-left"></i> {{ t('common.back') }}</a>
+  <h1 class="h4 mb-0">{{ t('session.title', id=r.id) }}</h1>
+  {% if r.status == 'active' %}<span class="badge text-bg-primary">{{ t('journal.active') }}</span>
+  {% else %}<span class="badge text-bg-secondary">{{ t('journal.closed') }}</span>{% endif %}
+</div>
+{% if saved %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-check-circle"></i> {{ t('common.saved') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+<div class="row g-4">
+  <div class="col-xl-8">
+    <div class="row g-3">
+      {# кандидат кадра выезда активной стоянки не показывается (ARCHITECTURE 6.1) #}
+      {% set exit_frame = r.exit_frame_path if r.status == 'closed' else none %}
+      {% for key, frame in [('session.entry_frame', r.entry_frame_path), ('session.exit_frame', exit_frame)] %}
+      <div class="col-md-6">
+        <figure class="card border-0 shadow-sm mb-0">
+          <figcaption class="card-header bg-body fw-semibold">{{ t(key) }}</figcaption>
+          {% if frame %}
+          <a href="/frames/{{ frame }}" target="_blank" rel="noopener"><img class="sp-session-frame" src="/frames/{{ frame }}" alt="{{ t(key) }}"></a>
+          {% else %}
+          <div class="sp-session-frame sp-session-no-frame">{{ t('common.no_data') }}</div>
+          {% endif %}
+        </figure>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="card border-0 shadow-sm mt-3">
+      <div class="card-body">
+        <dl class="row mb-0">
+          <dt class="col-sm-4">{{ t('journal.col_plate') }}</dt>
+          <dd class="col-sm-8">
+            {%- if r.plate %}<span class="sp-plate">{{ format_plate(r.plate) }}</span>{% endif %}
+            {% if r.plate_status == 'unrecognized' %}<span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>{% endif %}
+            {% if r.plate_status == 'corrected' %}<span class="badge text-bg-info ms-1"><i class="bi bi-pencil"></i> {{ t('plate.corrected') }}</span>{% endif -%}
+          </dd>
+          <dt class="col-sm-4">{{ t('journal.col_zone') }}</dt>
+          <dd class="col-sm-8">{{ zone_name }}</dd>
+          <dt class="col-sm-4">{{ t('rec.col_camera') }}</dt>
+          <dd class="col-sm-8"><span class="fw-semibold">{{ r.camera_id }}</span>{% if camera_name %} <span class="text-body-secondary">{{ camera_name }}</span>{% endif %}</dd>
+          <dt class="col-sm-4">{{ t('journal.col_entry') }}</dt>
+          <dd class="col-sm-8">{{ fmt_dt(r.entry_at) }}</dd>
+          <dt class="col-sm-4">{{ t('journal.col_exit') }}</dt>
+          <dd class="col-sm-8 mb-0">{{ fmt_dt(r.exit_at) }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-4">
+    <div class="card border-0 shadow-sm">
+      <div class="card-header bg-body fw-semibold"><i class="bi bi-calculator"></i> {{ t('session.calc_title') }}</div>
+      <div class="card-body">
+        {% if r.status == 'closed' and r.amount is not none %}
+        <table class="table table-sm mb-0 sp-calc">
+          <tbody>
+            <tr><th scope="row">{{ t('session.calc_duration') }}</th><td class="text-end text-nowrap">{{ fmt_dur(r.duration_sec) }}</td></tr>
+            <tr><th scope="row">{{ t('session.calc_free') }}</th><td class="text-end text-nowrap">{{ fmt_dur(r.free_minutes * 60) }}</td></tr>
+            <tr><th scope="row">{{ t('session.calc_paid') }}</th><td class="text-end text-nowrap">{{ fmt_dur(r.paid_sec) }}</td></tr>
+            <tr><th scope="row">{{ t('session.calc_hours') }}</th><td class="text-end">{{ paid_hours }}</td></tr>
+            <tr><th scope="row">{{ t('session.calc_rate') }}</th><td class="text-end text-nowrap">{{ r.tariff_per_hour }} {{ t('common.tenge') }}/{{ t('common.hour_short') }}</td></tr>
+            <tr class="fs-5"><th scope="row">{{ t('session.calc_amount') }}</th><td class="text-end text-nowrap fw-bold">{{ r.amount }} {{ t('common.tenge') }}</td></tr>
+          </tbody>
+        </table>
+        {% if r.time_scale and r.time_scale != 1 %}
+        <div class="alert alert-warning py-2 mt-3 mb-0" role="note"><i class="bi bi-lightning-charge-fill"></i> {{ t('session.calc_scale', k=r.time_scale) }}</div>
+        {% endif %}
+        {% else %}
+        <p class="text-body-secondary mb-0">{{ t('common.no_data') }}</p>
+        {% endif %}
+      </div>
+    </div>
+    {% if can_edit %}
+    <form class="card border-0 shadow-sm mt-3" method="post" action="/sessions/{{ r.id }}/plate" novalidate>
+      <div class="card-header bg-body fw-semibold"><i class="bi bi-pencil"></i> {{ t('session.fix_plate') }}</div>
+      <div class="card-body">
+        <label class="visually-hidden" for="fix-plate">{{ t('journal.col_plate') }}</label>
+        <input class="form-control sp-plate-input {% if error %}is-invalid{% endif %}" id="fix-plate" name="plate" value="{{ form_plate }}"
+               placeholder="{{ t('journal.filter_plate_hint') }}" autocomplete="off" maxlength="20" required>
+        {% if error %}<div class="invalid-feedback">{{ t(error) }}</div>{% endif %}
+        <button type="submit" class="btn btn-primary mt-3"><i class="bi bi-check-lg"></i> {{ t('session.fix_plate_save') }}</button>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

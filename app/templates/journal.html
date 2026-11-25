@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ t('journal.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('journal.title') }}</h1>
+<form class="card border-0 shadow-sm mb-3" method="get" action="/journal" role="search"
+      hx-get="/journal" hx-target="#journal-results" hx-push-url="true"
+      hx-trigger="submit, input changed delay:400ms from:#jr-plate, change from:.sp-jr-date">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-sm-6 col-lg-3">
+      <label class="form-label" for="jr-plate">{{ t('journal.filter_plate') }}</label>
+      <input class="form-control" id="jr-plate" name="plate" type="search" value="{{ filters.plate }}"
+             placeholder="{{ t('journal.filter_plate_hint') }}" autocomplete="off" maxlength="20">
+    </div>
+    <div class="col-sm-6 col-lg-5">
+      <span class="form-label d-block">{{ t('journal.filter_period') }}</span>
+      <div class="input-group">
+        <label class="input-group-text" for="jr-from">{{ t('common.from') }}</label>
+        <input class="form-control sp-jr-date" id="jr-from" name="from" type="date" value="{{ filters.date_from or '' }}">
+        <label class="input-group-text" for="jr-to">{{ t('common.to') }}</label>
+        <input class="form-control sp-jr-date" id="jr-to" name="to" type="date" value="{{ filters.date_to or '' }}">
+      </div>
+    </div>
+    <div class="col-lg-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> {{ t('common.search') }}</button>
+      <a class="btn btn-outline-secondary" href="/journal"><i class="bi bi-x-lg"></i> {{ t('common.reset') }}</a>
+    </div>
+  </div>
+</form>
+<div id="journal-results">
+{% include "_journal_results.html" %}
+</div>
+{% endblock %}

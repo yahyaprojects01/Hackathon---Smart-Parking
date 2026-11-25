@@ -9,7 +9,8 @@ from core.config import APP_DIR
 from core.db import get_settings, session
 from core.i18n import normalize_lang, translate
 from core.models import User
-from core.timeutil import fmt_datetime
+from core.plates import format_plate
+from core.timeutil import fmt_datetime, fmt_duration
 
 # (ключ перевода, путь, роли) — ARCHITECTURE 6.1
 NAV_MAIN = [
@@ -50,21 +51,25 @@ def _context(request: Request) -> dict:
     with session() as s:
         settings = get_settings(s)
     scale = settings["time_scale"]
+    tr = partial(translate, lang)
     nav = [(k, p) for k, p, roles in NAV_MAIN if user and user.role in roles]
     return {
         "lang": lang,
-        "t": partial(translate, lang),
+        "t": tr,
         "user": user,
         "nav": nav,
         "nav_admin": NAV_ADMIN if user and user.role == "admin" else [],
         "demo_scale": scale if scale != 1 else None,
         "path": request.url.path,
         "fmt_dt": partial(fmt_datetime, tz_name=settings["timezone"]),
+        "fmt_dur": partial(fmt_duration, t=tr),
+        "format_plate": format_plate,
     }
 
 
 templates = Jinja2Templates(directory=str(APP_DIR / "templates"), context_processors=[_context])
 
 
-def render(request: Request, name: str, context: dict | None = None, status_code: int = 200):
-    return templates.TemplateResponse(request, name, context or {}, status_code=status_code)
+def render(request: Request, name: str, context: dict | None = None, status_code: int = 200,
+           headers: dict | None = None):
+    return templates.TemplateResponse(request, name, context or {}, status_code=status_code, headers=headers)

@@ -26,3 +26,8 @@
 .sp-plate { font-family: var(--bs-font-monospace); font-weight: 700; letter-spacing: .04em; padding: .1rem .45rem; border: 1px solid var(--bs-border-color); border-radius: .3rem; background: var(--bs-body-bg); }
 .sp-rec-frame { width: 9rem; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .3rem; background: #111; }
 .sp-rec-plate { height: 2rem; width: auto; max-width: 7rem; border-radius: .2rem; background: #111; }
+.sp-session-frame { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #111; border-radius: 0 0 var(--bs-card-inner-border-radius) var(--bs-card-inner-border-radius); }
+.sp-session-no-frame { display: flex; align-items: center; justify-content: center; color: #adb5bd; }
+.sp-calc th { font-weight: 400; color: var(--bs-secondary-color); }
+.sp-plate-input { font-family: var(--bs-font-monospace); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.sp-scale { cursor: help; }

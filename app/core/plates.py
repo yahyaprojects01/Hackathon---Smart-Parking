@@ -85,3 +85,14 @@ def format_plate(text: str) -> str:
     if kind == KZ_OLD:
         return f"{text[0]} {text[1:4]} {text[4:]}"
     return text
+
+
+# Ввод номера человеком (фильтр журнала, исправление номера — ARCHITECTURE 6.1)
+_INPUT_SEPARATORS = re.compile(r"[\s\-._]+")
+_CYRILLIC_LOOKALIKE = str.maketrans("АВЕКМНОРСТУХ", "ABEKMHOPCTYX")
+CORRECTED_PLATE = re.compile(r"^[A-Z0-9]{1,10}$")
+
+
+def normalize_input(raw: str | None) -> str:
+    """Верхний регистр, без пробелов, дефисов, точек и `_`; кириллица, похожая на латиницу, — латиницей."""
+    return _INPUT_SEPARATORS.sub("", raw or "").upper().translate(_CYRILLIC_LOOKALIKE)

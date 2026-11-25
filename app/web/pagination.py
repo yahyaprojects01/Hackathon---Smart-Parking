@@ -12,6 +12,7 @@ class Page:
     items: list
     number: int  # с 1
     total_pages: int
+    total: int = 0  # записей во всём списке
 
     @property
     def has_prev(self) -> bool:
@@ -36,4 +37,4 @@ def paginate(s, query, page: int) -> Page:
     total_pages = max(1, -(-total // PAGE_SIZE))
     number = min(max(1, page), total_pages)
     items = list(s.scalars(query.limit(PAGE_SIZE).offset((number - 1) * PAGE_SIZE)))
-    return Page(items, number, total_pages)
+    return Page(items, number, total_pages, total)
