@@ -146,6 +146,7 @@ def _card(request: Request, session_id: int, user: User, form_plate: str | None 
             raise HTTPException(status_code=404)
         zone = s.get(Zone, row.zone_id)
         camera = s.get(Camera, row.camera_id)
+        delivery = last_deliveries(s, [row.id]).get(row.id)
     hours = -(-row.paid_sec // 3600) if row.paid_sec is not None else None
     return render(request, "session.html", {
         "r": row,
@@ -157,6 +158,8 @@ def _card(request: Request, session_id: int, user: User, form_plate: str | None 
         "form_plate": form_plate if form_plate is not None else (row.plate or ""),
         "error": error,
         "saved": request.query_params.get("saved") == "1",
+        "queued": request.query_params.get("queued") == "1",
+        "dl": delivery,
     }, status_code=status_code)
 
 
@@ -181,3 +184,25 @@ def correct_plate(request: Request, session_id: PathId, plate: str = Form(""), u
         s.commit()
     log.info("session %d plate corrected by %s: %s -> %s", session_id, user.username, old or "-", value)
     return RedirectResponse(f"/sessions/{session_id}?saved=1", status_code=303)
+
+
+@router.post("/sessions/{session_id}/resend")
+def resend(request: Request, session_id: PathId, user: User = Depends(staff)):
+    """«Отправить повторно» (ARCHITECTURE 5): pending, attempts = 0, при любом статусе; нет записи — создаётся."""
+    now = utcnow()
+    with session() as s:
+        row = s.get(ParkingSession, session_id)
+        if row is None:
+            raise HTTPException(status_code=404)
+        if row.status != "closed":
+            raise HTTPException(status_code=409)  # у активной стоянки отправлять нечего
+        delivery = last_deliveries(s, [row.id]).get(row.id)
+        if delivery is None:
+            delivery = Delivery(session_id=row.id, channel="telegram", created_at=now)
+            s.add(delivery)
+        delivery.status, delivery.attempts, delivery.next_attempt_at = "pending", 0, now
+        s.commit()
+    log.info("session %d delivery requeued by %s", session_id, user.username)
+    if request.headers.get("HX-Request"):
+        return render(request, "_delivery_cell.html", {"r": row, "d": "delivery.pending", "queued": True})
+    return RedirectResponse(f"/sessions/{session_id}?queued=1", status_code=303)

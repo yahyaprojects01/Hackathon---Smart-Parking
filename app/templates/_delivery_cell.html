@@ -1,0 +1,15 @@
+{# Ячейка «Статус отправки» журнала; её же возвращает «Отправить повторно» через HTMX (ARCHITECTURE 5) #}
+<div class="d-flex align-items-center gap-2">
+  {% if d == 'delivery.sent' %}<span class="text-success"><i class="bi bi-check2-circle"></i> {{ t(d) }}</span>
+  {% elif d == 'delivery.failed' %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> {{ t(d) }}</span>
+  {% elif d == 'delivery.pending' %}<span class="text-body-secondary"><i class="bi bi-hourglass-split"></i> {{ t(d) }}</span>
+  {% elif d %}<span class="text-body-secondary">{{ t(d) }}</span>{% endif %}
+  {% if r.status == 'closed' %}
+  <form class="d-inline" method="post" action="/sessions/{{ r.id }}/resend"
+        hx-post="/sessions/{{ r.id }}/resend" hx-target="closest td" hx-swap="innerHTML">
+    <button type="submit" class="btn btn-outline-secondary btn-sm py-0 px-1" title="{{ t('delivery.retry') }}"
+            aria-label="{{ t('delivery.retry') }}"><i class="bi bi-arrow-repeat"></i></button>
+  </form>
+  {% endif %}
+</div>
+{% if queued %}<div class="small text-success sp-queued" role="status">{{ t('delivery.queued') }}</div>{% endif %}

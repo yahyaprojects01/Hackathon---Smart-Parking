@@ -1,7 +1,8 @@
 """Веб-сервер FastAPI. Запуск: uvicorn web.main:app (один процесс, ARCHITECTURE 1)."""
 
+import asyncio
 import logging
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -12,8 +13,8 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from core.config import APP_DIR, secret_key, setup_logging
 from core.db import init_db
-from web import auth
-from web.routes import cameras, journal, live, pages, recognitions, settings, zones
+from web import auth, telegram_sender
+from web.routes import cameras, channels, journal, live, pages, recognitions, settings, zones
 from web.templating import render
 
 log = logging.getLogger("web")
@@ -21,16 +22,22 @@ log = logging.getLogger("web")
 SESSION_MAX_AGE = 12 * 3600  # 12 часов (ARCHITECTURE 7)
 
 
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    setup_logging()
-    init_db()
-    auth.ensure_admin()
-    log.info("web started")
-    yield
+def create_app(start_sender: bool = True) -> FastAPI:
+    """start_sender=False — в тестах: отправщик Telegram не запускается, обход вызывается из теста."""
 
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        setup_logging()
+        init_db()
+        auth.ensure_admin()
+        task = asyncio.create_task(telegram_sender.sender_loop()) if start_sender else None
+        log.info("web started")
+        yield
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
-def create_app() -> FastAPI:
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     # cookie подписана SECRET_KEY, HttpOnly (по умолчанию в Starlette), SameSite=Lax
     app.add_middleware(
@@ -48,6 +55,7 @@ def create_app() -> FastAPI:
     app.include_router(zones.router)
     app.include_router(recognitions.router)
     app.include_router(settings.router)
+    app.include_router(channels.router)
     app.include_router(journal.router)
 
     @app.exception_handler(auth.LoginRequired)

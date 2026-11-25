@@ -13,6 +13,12 @@
   <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
 </div>
 {% endif %}
+{% if queued %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-send"></i> {{ t('delivery.queued') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
 <div class="row g-4">
   <div class="col-xl-8">
     <div class="row g-3">
@@ -75,6 +81,36 @@
         {% endif %}
       </div>
     </div>
+    {% if r.status == 'closed' %}
+    <div class="card border-0 shadow-sm mt-3" id="delivery-history">
+      <div class="card-header bg-body fw-semibold"><i class="bi bi-telegram"></i> {{ t('session.delivery_history') }}</div>
+      <div class="card-body">
+        {% if dl %}
+        <p class="mb-2">
+          {% if dl.status == 'sent' %}<span class="text-success"><i class="bi bi-check2-circle"></i> {{ t('delivery.sent') }}</span>
+          {% elif dl.status == 'failed' %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> {{ t('delivery.failed') }}</span>
+          {% else %}<span class="text-body-secondary"><i class="bi bi-hourglass-split"></i> {{ t('delivery.pending') }}</span>{% endif %}
+        </p>
+        <ul class="list-unstyled small mb-0">
+          <li>{{ t('delivery.attempts', n=dl.attempts) }}</li>
+          {% if dl.status == 'sent' %}
+          {% if dl.sent_at %}<li>{{ t('delivery.sent_at', time=fmt_dt(dl.sent_at)) }}</li>{% endif %}
+          {% else %}
+          {% if dl.last_error %}<li class="text-danger text-break">{{ t('delivery.last_error', error=dl.last_error) }}</li>{% endif %}
+          {% if dl.next_attempt_at %}<li>{{ t('delivery.next_attempt', time=fmt_dt(dl.next_attempt_at)) }}</li>{% endif %}
+          {% endif %}
+        </ul>
+        {% else %}
+        <p class="text-body-secondary mb-0">{{ t('delivery.none') }}</p>
+        {% endif %}
+        {% if can_edit %}
+        <form method="post" action="/sessions/{{ r.id }}/resend" class="mt-3">
+          <button type="submit" class="btn btn-outline-primary btn-sm"><i class="bi bi-arrow-repeat"></i> {{ t('delivery.retry') }}</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
     {% if can_edit %}
     <form class="card border-0 shadow-sm mt-3" method="post" action="/sessions/{{ r.id }}/plate" novalidate>
       <div class="card-header bg-body fw-semibold"><i class="bi bi-pencil"></i> {{ t('session.fix_plate') }}</div>

@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ t('ch.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('ch.title') }}</h1>
+{% if saved %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-check-circle"></i> {{ t('common.saved') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+{% if test %}
+<div class="alert alert-{{ test[0] }} alert-dismissible fade show py-2" role="status" id="ch-test-result">
+  {% if test[0] == 'success' %}<i class="bi bi-check-circle"></i> {{ t('ch.test_ok') }}
+  {% else %}<i class="bi bi-exclamation-triangle"></i> {{ t('ch.test_fail', error=test[1]) }}{% endif %}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+<div class="row"><div class="col-lg-7 col-xl-5">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-body fw-semibold"><i class="bi bi-telegram"></i> {{ t('ch.telegram') }}</div>
+    <div class="card-body">
+      <form method="post" action="/admin/channels" novalidate>
+        <div class="form-check form-switch mb-3">
+          <input class="form-check-input" type="checkbox" role="switch" id="ch-enabled" name="enabled" value="1"
+                 {% if form.enabled %}checked{% endif %}>
+          <label class="form-check-label" for="ch-enabled">{{ t('ch.enabled') }}</label>
+        </div>
+        <div class="mb-3">
+          {# сохранённый токен в форму не возвращается: пустое поле — без изменений (ARCHITECTURE 5) #}
+          <label class="form-label" for="ch-token">{{ t('ch.bot_token') }}</label>
+          <input class="form-control font-monospace {% if errors.bot_token %}is-invalid{% endif %}" id="ch-token" name="bot_token"
+                 type="password" autocomplete="off" spellcheck="false" placeholder="{{ token_mask }}">
+          {% if errors.bot_token %}<div class="invalid-feedback">{{ t(errors.bot_token) }}</div>{% endif %}
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="ch-chat">{{ t('ch.chat_id') }}</label>
+          <input class="form-control font-monospace {% if errors.chat_id %}is-invalid{% endif %}" id="ch-chat" name="chat_id"
+                 value="{{ form.chat_id }}" autocomplete="off" spellcheck="false" maxlength="64">
+          {% if errors.chat_id %}<div class="invalid-feedback">{{ t(errors.chat_id) }}</div>{% endif %}
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="ch-language">{{ t('ch.message_language') }}</label>
+          <select class="form-select {% if errors.language %}is-invalid{% endif %}" id="ch-language" name="language">
+            {% for code, label in [('ru', t('common.lang_ru')), ('kk', t('common.lang_kk'))] %}
+            <option value="{{ code }}" {% if code == form.language %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.language %}<div class="invalid-feedback">{{ t(errors.language) }}</div>{% endif %}
+        </div>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> {{ t('common.save') }}</button>
+      </form>
+      <hr>
+      <form method="post" action="/admin/channels/test">
+        <button type="submit" class="btn btn-outline-primary" {% if not can_test %}disabled{% endif %}>
+          <i class="bi bi-send"></i> {{ t('ch.test') }}
+        </button>
+      </form>
+    </div>
+  </div>
+</div></div>
+{% endblock %}

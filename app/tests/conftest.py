@@ -26,7 +26,7 @@ def fresh_db(tmp_path, monkeypatch):
 def client():
     from web.main import create_app
 
-    with TestClient(create_app()) as c:
+    with TestClient(create_app(start_sender=False)) as c:
         yield c
 
 

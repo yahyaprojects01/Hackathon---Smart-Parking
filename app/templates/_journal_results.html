@@ -41,10 +41,7 @@
           </td>
           <td class="text-nowrap">
             {% set d = delivery.get(r.id) %}
-            {% if d == 'delivery.sent' %}<span class="text-success"><i class="bi bi-check2-circle"></i> {{ t(d) }}</span>
-            {% elif d == 'delivery.failed' %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> {{ t(d) }}</span>
-            {% elif d == 'delivery.pending' %}<span class="text-body-secondary"><i class="bi bi-hourglass-split"></i> {{ t(d) }}</span>
-            {% elif d %}<span class="text-body-secondary">{{ t(d) }}</span>{% endif %}
+            {% include "_delivery_cell.html" %}
           </td>
         </tr>
       {% else %}
