@@ -23,8 +23,10 @@ import numpy as np
 from sqlalchemy import select
 
 from core.config import data_dir
+from core.db import get_settings
 from core.db import session as db_session
-from core.models import ParkingSession, Zone
+from core.models import Delivery, ParkingSession, Zone, utcnow
+from core.tariff import calculate
 from worker.live_frame import draw_event_frame, write_jpeg_atomic
 from worker.plate_reader import MIN_READS, RECOGNIZED, UNRECOGNIZED, PlateTracks, Votes
 from worker.tracker import LOST_TRACK_SEC, iou
@@ -314,7 +316,7 @@ class ZoneMachine:
                 if a.last_bbox:
                     row.last_bbox = _bbox_json(a.last_bbox)
                 self._apply_plate(row, a)
-                close_row(row, a.last_seen_at)
+                close_row(s, row, a.last_seen_at)
                 s.commit()
         self.sessions.remove(a)
 
@@ -324,13 +326,28 @@ class ZoneMachine:
             self._close(a, tz)
 
 
-def close_row(row: ParkingSession, exit_at: datetime) -> None:
-    """Закрытие стоянки в БД: выезд — последний кадр машины в зоне. Коммит — у вызывающего."""
+def close_row(s, row: ParkingSession, exit_at: datetime) -> None:
+    """Единственный путь закрытия стоянки (ARCHITECTURE 3.1, 4): выезд — последний кадр машины в зоне,
+    расчёт по настройкам, прочитанным в этой же транзакции, снимок тарифа в записи и запись deliveries,
+    если Telegram включён. Коммит — у вызывающего."""
+    settings = get_settings(s)
+    charge = calculate(row.entry_at, exit_at, settings["tariff_per_hour"], settings["free_minutes"],
+                       settings["time_scale"])
     row.status = "closed"
     row.exit_at = exit_at
     row.last_seen_at = exit_at
-    log.info("session %d closed: zone %d, camera %d, %.0f s, plate %s", row.id, row.zone_id, row.camera_id,
-             _secs(exit_at, row.entry_at), row.plate or "unrecognized")
+    row.duration_sec, row.paid_sec, row.amount = charge.duration_sec, charge.paid_sec, charge.amount
+    row.tariff_per_hour = settings["tariff_per_hour"]
+    row.free_minutes = settings["free_minutes"]
+    row.time_scale = settings["time_scale"]
+    if settings["telegram_enabled"]:
+        now = utcnow()
+        s.add(Delivery(session_id=row.id, channel="telegram", status="pending", attempts=0,
+                       next_attempt_at=now, created_at=now))
+    log.info("session %d closed: zone %d, camera %d, %d s ×%d, %d ₸ (%d ₸/h, %d min free), plate %s%s",
+             row.id, row.zone_id, row.camera_id, charge.duration_sec, row.time_scale, charge.amount,
+             row.tariff_per_hour, row.free_minutes, row.plate or "unrecognized",
+             ", delivery queued" if settings["telegram_enabled"] else "")
 
 
 def close_sessions_of_deleted_zones(s) -> int:
@@ -341,7 +358,7 @@ def close_sessions_of_deleted_zones(s) -> int:
         .where(ParkingSession.status == "active", Zone.enabled.is_(False))
     ).all()
     for row in rows:
-        close_row(row, row.last_seen_at or row.entry_at)
+        close_row(s, row, row.last_seen_at or row.entry_at)
     if rows:
         s.commit()
     return len(rows)

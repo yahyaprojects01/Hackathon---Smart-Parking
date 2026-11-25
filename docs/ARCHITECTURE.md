@@ -163,7 +163,7 @@
 
 Пометка ускорения берётся из `time_scale`, сохранённого в стоянке, а не из текущей настройки: стоянка, рассчитанная при ×60, остаётся помеченной и после возврата к ×1. У такой стоянки в журнале и личном кабинете рядом с длительностью стоит значок `×60` (подсказка — `session.calc_scale`), в Excel заполнена колонка «Ускорение времени», в карточке выводится строка `session.calc_scale`, в Telegram — строка `tg.demo`. Плашка в шапке (`common.demo_banner`) показывает текущую настройку.
 
-Тариф, бесплатное время и коэффициент копируются в запись сессии в момент закрытия. Изменение настроек действует на стоянки, которые завершатся после сохранения (в том числе на машины, которые уже стоят), и не меняет уже рассчитанные суммы.
+Тариф, бесплатное время и коэффициент копируются в запись сессии в момент закрытия. `worker` читает их из БД в той же транзакции, в которой закрывает стоянку, и в ней же создаёт запись `deliveries` (раздел 4). Изменение настроек действует на стоянки, которые завершатся после сохранения (в том числе на машины, которые уже стоят), и не меняет уже рассчитанные суммы.
 
 ### 3.2. Тестовые случаи (обязательные юнит-тесты)
 
@@ -242,6 +242,8 @@
 | telegram_bot_token | — | вводит администратор |
 | telegram_chat_id | — | вводит администратор |
 | telegram_language | ru | язык сообщений: `ru`, `kk` |
+
+Страница «Тариф и параметры» (`/admin/settings`) сохраняет первые 7 настроек; 4 настройки Telegram — на странице «Каналы отправки». Допустимые значения: `tariff_per_hour` 0–100 000, `free_minutes` 0–1440, `time_scale` 1–3600, `enter_confirm_sec` и `exit_confirm_sec` 1–300, `process_fps` 1–5 (детекция машин занимает около 220 мс на кадр, STACK 5), `timezone` — из списка часовых поясов IANA. Значение вне диапазона не сохраняется, поле показывает `common.invalid_number` с границами, часовой пояс не из списка — `common.required`; форма сохраняется целиком или не сохраняется совсем. `worker` применяет новые значения при следующем чтении настроек (раздел 2.1, п. 9), тариф — при закрытии стоянки (раздел 3.1).
 
 ### `recognitions` (п. 4.1)
 | Поле | Тип | Примечание |
@@ -435,7 +437,7 @@ smart-parking/
    ├─ static/                 vendor/ (Bootstrap, Bootstrap Icons, HTMX, Chart.js), zone_editor.js, css, favicon.svg
    ├─ locales/                ru.json, kk.json
    ├─ tools/                  eval_ocr.py (оценка точности OCR по папке кропов с разметкой, раздел 10)
-   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py (внутри образа, запуск через pytest)
+   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py, test_closing.py, test_settings_page.py (внутри образа, запуск через pytest)
 ```
 
 Внутренние рабочие документы (`CLAUDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/CHECKLIST.md`, `docs/I18N.md`, `docs/README_DRAFT.md`, `docs/OPEN_QUESTIONS.md`) лежат в папке проекта, но в репозиторий не попадают (`.gitignore`): переводы переходят в `app/locales/`, черновик README — в `README.md`.

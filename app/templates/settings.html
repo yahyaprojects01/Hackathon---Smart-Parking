@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}{{ t('set.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('set.title') }}</h1>
+{% if saved %}
+<div class="alert alert-success alert-dismissible fade show py-2" role="status">
+  <i class="bi bi-check-circle"></i> {{ t('common.saved') }}
+  <button type="button" class="btn-close py-2" data-bs-dismiss="alert" aria-label="{{ t('common.cancel') }}"></button>
+</div>
+{% endif %}
+<div class="row"><div class="col-lg-7 col-xl-5">
+  <div class="card border-0 shadow-sm">
+    <div class="card-body">
+      <form method="post" action="/admin/settings" novalidate>
+        {% for key, label, low, high in fields %}
+        <div class="mb-3">
+          <label class="form-label" for="set-{{ key }}">{{ t(label) }}</label>
+          <input class="form-control {% if errors[key] %}is-invalid{% endif %}" id="set-{{ key }}" name="{{ key }}"
+                 type="number" inputmode="numeric" min="{{ low }}" max="{{ high }}" step="1"
+                 value="{{ form[key] }}" required>
+          {% if errors[key] %}<div class="invalid-feedback">{{ t(errors[key], min=low, max=high) }}</div>{% endif %}
+        </div>
+        {% endfor %}
+        <div class="mb-3">
+          <label class="form-label" for="set-timezone">{{ t('set.timezone') }}</label>
+          <select class="form-select {% if errors.timezone %}is-invalid{% endif %}" id="set-timezone" name="timezone">
+            {% for tz in timezones %}
+            <option value="{{ tz }}" {% if tz == form.timezone %}selected{% endif %}>{{ tz }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.timezone %}<div class="invalid-feedback">{{ t(errors.timezone) }}</div>{% endif %}
+        </div>
+        <p class="text-body-secondary small"><i class="bi bi-info-circle"></i> {{ t('set.note_existing') }}</p>
+        <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> {{ t('common.save') }}</button>
+      </form>
+    </div>
+  </div>
+</div></div>
+{% endblock %}
