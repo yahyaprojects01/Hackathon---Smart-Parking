@@ -19,7 +19,7 @@ from core.db import DEFAULT_SETTINGS, get_settings, init_db, session
 from core.models import Camera, ParkingSession, Zone
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
-from worker.sessions import ZoneMachine
+from worker.sessions import ZoneMachine, close_sessions_of_deleted_zones
 from worker.tracker import Track, VehicleTracker, ZoneChecker
 from worker.video_source import VideoSource
 
@@ -167,8 +167,13 @@ class Pipeline:
     def reload_zones(self) -> None:
         with session() as s:
             self.zones = load_zones(s)
-
-    # --- обработка ---
+        # удалённые зоны: открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)
+        current = {z.id for zones in self.zones.values() for z in zones}
+        for tracking in self.tracking.values():
+            for zid in set(tracking.machines) - current:
+                tracking.machines.pop(zid).close_all(self.settings["timezone"])
+        with session() as s:
+            close_sessions_of_deleted_zones(s)
 
     # --- трекинг и стоянки ---
 
@@ -203,8 +208,6 @@ class Pipeline:
                 machine = tracking.machines[z.id] = ZoneMachine(cid, z.id)
             inside = in_zones[z.id]
             machine.update(frame.captured_at, frame.image, inside, all_ids - inside.keys(), self.settings)
-        for zid in set(tracking.machines) - {z.id for z in zones}:
-            tracking.machines.pop(zid).save(self.settings["timezone"])  # зону удалили
 
     # --- обработка ---
 

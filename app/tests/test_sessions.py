@@ -307,3 +307,53 @@ def test_pipeline_new_tracker_on_fps_change(zone_ids):
     p.process_fps = 4
     second = p.camera_tracking(cid)
     assert second is not first and second.tracker.fps == 4
+
+
+def _set_zone_enabled(zid, enabled):
+    with db.session() as s:
+        s.get(Zone, zid).enabled = enabled
+        s.commit()
+
+
+def test_zone_deleted_while_car_parked_closes_session(zone_ids):
+    cid, zid = zone_ids
+    p = Pipeline(lambda frame: [Detection(*BOX, 0.9, "car")])
+    p.settings = dict(SETTINGS, enter_confirm_sec=3, exit_confirm_sec=2)
+    p.reload_zones()
+    src = FakeSource()
+    from worker.main import CameraState
+    p.states[cid] = CameraState()
+    for k in range(12):  # 6 с в зоне: стоянка открыта
+        src.push(k * STEP)
+        p.process_camera(cid, src)
+    assert rows()[0].status == "active"
+    _set_zone_enabled(zid, False)  # администратор удалил зону
+    p.reload_zones()
+    (r,) = rows()
+    assert r.status == "closed" and r.exit_at == at(5.5)  # последний кадр машины в зоне
+    assert (data_dir() / r.exit_frame_path).is_file()
+    assert zid not in p.tracking[cid].machines
+    src.push(6.0)
+    p.process_camera(cid, src)  # удалённая зона больше не создаёт стоянок
+    assert len(rows()) == 1
+
+
+def test_zone_deleted_while_worker_stopped_closes_session(zone_ids):
+    cid, zid = zone_ids
+    with db.session() as s:
+        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40),
+                             exit_frame_path="frames/2026/12/05/s000001_exit.jpg"))
+        s.commit()
+    _set_zone_enabled(zid, False)
+    Pipeline(lambda frame: []).reload_zones()
+    (r,) = rows()
+    assert (r.status, r.exit_at, r.exit_frame_path) == ("closed", at(40), "frames/2026/12/05/s000001_exit.jpg")
+
+
+def test_active_session_of_enabled_zone_is_kept_on_reload(zone_ids):
+    cid, zid = zone_ids
+    with db.session() as s:
+        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40)))
+        s.commit()
+    Pipeline(lambda frame: []).reload_zones()
+    assert rows()[0].status == "active"

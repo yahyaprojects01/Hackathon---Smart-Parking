@@ -22,7 +22,7 @@ from sqlalchemy import select
 
 from core.config import data_dir
 from core.db import session as db_session
-from core.models import ParkingSession
+from core.models import ParkingSession, Zone
 from worker.live_frame import draw_event_frame, write_jpeg_atomic
 from worker.tracker import LOST_TRACK_SEC, iou
 
@@ -243,12 +243,36 @@ class ZoneMachine:
                 if a.exit_shot is not None:  # иначе остаётся сохранённый кандидат
                     row.exit_frame_path = row.exit_frame_path or frame_path(a.id, a.entry_at, "exit")
                     _write_frame(row.exit_frame_path, a.exit_shot, self.camera_id, tz)
-                row.status = "closed"
-                row.exit_at = a.last_seen_at
-                row.last_seen_at = a.last_seen_at
                 if a.last_bbox:
                     row.last_bbox = _bbox_json(a.last_bbox)
+                close_row(row, a.last_seen_at)
                 s.commit()
-                log.info("session %d closed: zone %d, camera %d, %.0f s", a.id, self.zone_id, self.camera_id,
-                         _secs(a.last_seen_at, a.entry_at))
         self.sessions.remove(a)
+
+    def close_all(self, tz: str) -> None:
+        """Зону удалили: все её открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)."""
+        for a in list(self.sessions):
+            self._close(a, tz)
+
+
+def close_row(row: ParkingSession, exit_at: datetime) -> None:
+    """Закрытие стоянки в БД: выезд — последний кадр машины в зоне. Коммит — у вызывающего."""
+    row.status = "closed"
+    row.exit_at = exit_at
+    row.last_seen_at = exit_at
+    log.info("session %d closed: zone %d, camera %d, %.0f s", row.id, row.zone_id, row.camera_id,
+             _secs(exit_at, row.entry_at))
+
+
+def close_sessions_of_deleted_zones(s) -> int:
+    """Открытые стоянки удалённых зон, которых нет в памяти worker (зону удалили, пока он не работал):
+    выезд — сохранённый last_seen_at, кадр выезда — сохранённый кандидат."""
+    rows = s.scalars(
+        select(ParkingSession).join(Zone, Zone.id == ParkingSession.zone_id)
+        .where(ParkingSession.status == "active", Zone.enabled.is_(False))
+    ).all()
+    for row in rows:
+        close_row(row, row.last_seen_at or row.entry_at)
+    if rows:
+        s.commit()
+    return len(rows)
