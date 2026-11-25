@@ -188,7 +188,6 @@
   "tg.amount": "Төлеуге: {amount} ₸",
   "tg.demo": "⚠️ Демо-режим: жеделдетілген уақыт ×{k}",
   "tg.test": "✅ Smart Parking: сынақ хабарлама. Арна жұмыс істеп тұр.",
-  "tg.photo_exit": "Шығу кадры",
   "xlsx.sheet": "Журнал",
   "xlsx.header": "{from} — {to} кезеңіндегі ақылы тұрақ журналы",
   "xlsx.generated": "Жасалған уақыты: {time}",

@@ -188,7 +188,6 @@
   "tg.amount": "К оплате: {amount} ₸",
   "tg.demo": "⚠️ Демо-режим: ускоренное время ×{k}",
   "tg.test": "✅ Smart Parking: тестовое сообщение. Канал работает.",
-  "tg.photo_exit": "Кадр выезда",
   "xlsx.sheet": "Журнал",
   "xlsx.header": "Журнал платной парковки за период {from} — {to}",
   "xlsx.generated": "Сформировано: {time}",

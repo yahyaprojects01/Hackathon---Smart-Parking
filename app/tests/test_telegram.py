@@ -120,7 +120,8 @@ def test_album_sent_and_marked(place, enabled):
     f = fields(req)
     media = json.loads(f["media"])
     assert f["chat_id"] == "42" and [m["media"] for m in media] == ["attach://entry", "attach://exit"]
-    assert media[0]["caption"].startswith("🅿️ Стоянка завершена\nНомер: 191 AVO 02") and media[1]["caption"] == "Кадр выезда"
+    assert media[0]["caption"].startswith("🅿️ Стоянка завершена\nНомер: 191 AVO 02")
+    assert "caption" not in media[1]  # подпись одна — иначе Telegram не покажет её под альбомом
     assert (f["entry"], f["exit"]) == (b"\xff\xd8entry", b"\xff\xd8exit")
     d = delivery(sid)
     assert (d.status, d.attempts, d.sent_at, d.next_attempt_at) == ("sent", 0, NOW, None)
@@ -135,7 +136,7 @@ def test_message_language_from_setting(place, enabled):
     fake = FakeTelegram()
     tg.run_once(fake.client(), clock=lambda: NOW)
     media = json.loads(fields(fake.requests[0])["media"])
-    assert media[0]["caption"].startswith("🅿️ Тұрақ аяқталды") and media[1]["caption"] == "Шығу кадры"
+    assert media[0]["caption"].startswith("🅿️ Тұрақ аяқталды") and "caption" not in media[1]
 
 
 def test_missing_frame_files(place, enabled):

@@ -80,7 +80,6 @@ def send_text(client: httpx.Client, token: str, chat_id: str, text: str) -> None
 @dataclass(frozen=True)
 class Record:
     text: str
-    exit_caption: str
     entry_frame: Path | None
     exit_frame: Path | None
 
@@ -112,12 +111,13 @@ def _frame(rel: str | None) -> Path | None:
 
 
 def send_record(client: httpx.Client, token: str, chat_id: str, record: Record) -> None:
-    """Альбом из двух кадров; без файла кадра — оставшийся кадр или только текст (ARCHITECTURE 5)."""
+    """Альбом из двух кадров; без файла кадра — оставшийся кадр или только текст (ARCHITECTURE 5).
+    Подпись — только у первого фото: Telegram показывает подпись под альбомом, лишь когда она одна."""
     photos = [(name, path) for name, path in (("entry", record.entry_frame), ("exit", record.exit_frame)) if path]
     if len(photos) == 2:
         media = [
             {"type": "photo", "media": "attach://entry", "caption": record.text},
-            {"type": "photo", "media": "attach://exit", "caption": record.exit_caption},
+            {"type": "photo", "media": "attach://exit"},
         ]
         files = {name: (f"{name}.jpg", path.read_bytes(), "image/jpeg") for name, path in photos}
         _call(client, token, "sendMediaGroup", {"chat_id": chat_id, "media": json.dumps(media, ensure_ascii=False)}, files)
@@ -158,7 +158,7 @@ def run_once(client: httpx.Client, clock: Callable[[], datetime] = utcnow) -> in
             zone = s.get(Zone, row.zone_id) if row else None
             record = None
             if row is not None:
-                record = Record(record_text(row, zone.name if zone else "", lang, tz), translate(lang, "tg.photo_exit"),
+                record = Record(record_text(row, zone.name if zone else "", lang, tz),
                                 _frame(row.entry_frame_path), _frame(row.exit_frame_path))
             jobs.append((d.id, d.session_id, d.status, d.attempts, d.next_attempt_at, record))
 
