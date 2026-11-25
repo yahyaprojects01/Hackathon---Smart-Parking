@@ -72,18 +72,23 @@ def draw_zones(image: np.ndarray, zones) -> None:
         draw_label(image, f"{zone.free}/{zone.capacity}", int(top[0]), int(top[1]) - 4, ZONE_COLOR, scale)
 
 
-def draw_detections(frame: np.ndarray, detections: list[Detection], zones=(), track_ids=None) -> np.ndarray:
-    """Живой кадр. track_ids — номер трека по индексу рамки: подпись `car #12`."""
+def draw_detections(frame: np.ndarray, detections: list[Detection], zones=(), track_ids=None,
+                    plates=None) -> np.ndarray:
+    """Живой кадр. По индексу рамки: track_ids — номер трека, plates — номер машины для показа:
+    подпись `car #12 191 AVO 02` (ARCHITECTURE 2.3, п. 9)."""
     image = frame.copy()
     draw_zones(image, zones)
     scale = _scale(image)
     thickness = max(2, round(2 * scale))
     track_ids = track_ids or {}
+    plates = plates or {}
     for i, d in enumerate(detections):
         x1, y1, x2, y2 = (int(round(v)) for v in d.bbox)
         cv2.rectangle(image, (x1, y1), (x2, y2), VEHICLE_COLOR, thickness)
         tid = track_ids.get(i)
         label = f"{d.label} #{tid}" if tid is not None else f"{d.label} {d.score:.2f}"
+        if plates.get(i):
+            label = f"{label} {plates[i]}"
         draw_label(image, label, x1, y1, VEHICLE_COLOR, scale)
     return image
 

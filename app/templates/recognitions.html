@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}{{ t('rec.title') }}{% endblock %}
+{% block content %}
+<h1 class="h4 mb-4">{{ t('rec.title') }}</h1>
+<div class="card border-0 shadow-sm">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light">
+        <tr>
+          <th>{{ t('rec.col_time') }}</th>
+          <th>{{ t('rec.col_camera') }}</th>
+          <th>{{ t('rec.col_plate') }}</th>
+          <th class="text-end">{{ t('rec.col_confidence') }}</th>
+          <th>{{ t('rec.col_frame') }}</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for r in page.items %}
+        <tr>
+          <td class="text-nowrap">{{ fmt_dt(r.captured_at) }}</td>
+          <td class="text-nowrap"><span class="fw-semibold">{{ r.camera_id }}</span>{% if cameras.get(r.camera_id) %} <span class="text-body-secondary small">{{ cameras[r.camera_id] }}</span>{% endif %}</td>
+          <td class="text-nowrap">
+            {% if r.plate_status == 'recognized' and r.plate %}
+            <span class="sp-plate">{{ format_plate(r.plate) }}</span>
+            <span class="badge text-bg-success ms-1"><i class="bi bi-check2"></i> {{ t('rec.recognized') }}</span>
+            {% else %}
+            <span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end text-nowrap">{% if r.plate_confidence is not none %}{{ (r.plate_confidence * 100)|round|int }}%{% endif %}</td>
+          <td>
+            <div class="d-flex align-items-center gap-2">
+              <a href="/frames/{{ r.vehicle_frame_path }}" target="_blank" rel="noopener">
+                <img class="sp-rec-frame" src="/frames/{{ r.vehicle_frame_path }}" alt="{{ t('rec.col_frame') }} {{ r.id }}" loading="lazy">
+              </a>
+              {% if r.plate_crop_path %}
+              <a href="/frames/{{ r.plate_crop_path }}" target="_blank" rel="noopener">
+                <img class="sp-rec-plate" src="/frames/{{ r.plate_crop_path }}" alt="{{ t('rec.col_plate') }} {{ r.id }}" loading="lazy">
+              </a>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" class="text-body-secondary">{{ t('common.no_data') }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% set base = '/recognitions' %}
+{% include "_pagination.html" %}
+{% endblock %}

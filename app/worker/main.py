@@ -1,8 +1,8 @@
 """ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
 
-Потоки чтения камер, детекция машин с частотой process_fps, трекинг и автомат
-стоянок по зонам, живой кадр с зонами и рамками, чистый кадр для редактора зон,
-статус камер в БД.
+Потоки чтения камер, детекция машин с частотой process_fps, трекинг, чтение
+номеров (не больше одного за цикл), автомат стоянок по зонам, живой кадр с зонами,
+рамками и номерами, чистый кадр для редактора зон, статус камер в БД.
 Настройки и камеры перечитываются из БД каждые 3 с, зоны — каждую секунду.
 """
 
@@ -16,9 +16,11 @@ from sqlalchemy import func, select
 
 from core.config import setup_logging
 from core.db import DEFAULT_SETTINGS, get_settings, init_db, session
-from core.models import Camera, ParkingSession, Zone
+from core.models import Camera, ParkingSession, Zone, utcnow
+from core.plates import format_plate
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
+from worker.plate_reader import RECOGNIZED, PlateReader, PlateTracks, read_candidates
 from worker.sessions import ZoneMachine, close_sessions_of_deleted_zones
 from worker.tracker import Track, VehicleTracker, ZoneChecker
 from worker.video_source import VideoSource
@@ -81,15 +83,18 @@ class CameraState:
     last_raw_at: float = 0.0
     frames: int = 0
     detect_ms: float = 0.0
+    plate_reads: int = 0
+    plate_ms: float = 0.0
     window_start: float = field(default_factory=time.monotonic)
 
 
 @dataclass
 class CameraTracking:
-    """Трекер камеры и автоматы её зон. Создаётся на первом кадре после запуска
-    worker, включения камеры или возврата в сеть: открытые стоянки загружаются
-    из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
+    """Трекер камеры, голоса номеров её треков и автоматы её зон. Создаётся на первом
+    кадре после запуска worker, включения камеры или возврата в сеть: открытые стоянки
+    загружаются из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
     tracker: VehicleTracker
+    plates: PlateTracks
     machines: dict[int, ZoneMachine] = field(default_factory=dict)
 
 
@@ -106,8 +111,9 @@ def assign_zones(tracks: list[Track], zones, checker: ZoneChecker, width: int, h
 
 
 class Pipeline:
-    def __init__(self, detector):
+    def __init__(self, detector, plate_reader=None):
         self.detector = detector
+        self.plate_reader = plate_reader  # None — без чтения номеров (тесты автомата стоянок)
         self.sources: dict[int, VideoSource] = {}
         self.states: dict[int, CameraState] = {}
         self.zones: dict[int, list[ZoneConfig]] = {}
@@ -187,6 +193,7 @@ class Pipeline:
                 machine.save(self.settings["timezone"])
             except Exception:
                 log.exception("camera %d: could not save session state", cid)
+        tracking.plates.finish_all(utcnow())  # треки завершены: записи распознаваний — в БД
 
     def camera_tracking(self, cid: int) -> CameraTracking:
         tracking = self.tracking.get(cid)
@@ -194,31 +201,68 @@ class Pipeline:
             self.suspend_tracking(cid)  # ByteTrack считает буфер в кадрах: при новой частоте — новый трекер
             tracking = None
         if tracking is None:
-            tracking = self.tracking[cid] = CameraTracking(VehicleTracker(self.process_fps))
+            tracking = self.tracking[cid] = CameraTracking(VehicleTracker(self.process_fps), PlateTracks(cid))
         return tracking
 
-    def update_sessions(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track]) -> None:
-        zones = self.zones.get(cid, ())
+    def read_plate(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> bool:
+        """Одно чтение номера (ARCHITECTURE 2.3, п. 7): трек в зоне или подъезжающий, с наименьшим
+        числом прочтений. True — чтение было."""
+        if self.plate_reader is None or not tracks:
+            return False
         h, w = frame.image.shape[:2]
-        in_zones = assign_zones(tracks, zones, self.zone_checker, w, h)
+        in_ids = {tid for inside in in_zones.values() for tid in inside}
+        candidates = read_candidates(tracks, self.zones.get(cid, ()), in_ids, w, h)
+        track = tracking.plates.pick(frame.captured_at, candidates)
+        if track is None:
+            return False
+        state = self.states[cid]
+        t0 = time.perf_counter()
+        try:
+            result = self.plate_reader.read(frame.image, track.bbox)
+        except Exception:
+            log.exception("camera %d: plate reading failed", cid)
+            result = None
+        state.plate_ms += (time.perf_counter() - t0) * 1000
+        state.plate_reads += 1
+        tracking.plates.add_read(track.id, frame.captured_at, frame.image, track.bbox, result,
+                                 self.settings["timezone"])
+        return True
+
+    def update_sessions(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> None:
         all_ids = {t.id for t in tracks}
-        for z in zones:
+        for z in self.zones.get(cid, ()):
             machine = tracking.machines.get(z.id)
             if machine is None:
                 machine = tracking.machines[z.id] = ZoneMachine(cid, z.id)
             inside = in_zones[z.id]
-            machine.update(frame.captured_at, frame.image, inside, all_ids - inside.keys(), self.settings)
+            machine.update(frame.captured_at, frame.image, inside, all_ids - inside.keys(), self.settings,
+                           tracking.plates)
+
+    @staticmethod
+    def plate_labels(tracking: CameraTracking, tracks: list[Track]) -> dict[int, str]:
+        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его стоянки."""
+        session_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.sessions
+                          if a.parked and a.plate}
+        out = {}
+        for t in tracks:
+            res = tracking.plates.result(t.id)
+            plate = res.plate if res is not None and res.status == RECOGNIZED else session_plates.get(t.id)
+            if plate:
+                out[t.index] = format_plate(plate)
+        return out
 
     # --- обработка ---
 
-    def process_camera(self, cid: int, src: VideoSource) -> None:
+    def process_camera(self, cid: int, src: VideoSource, allow_read: bool = True) -> bool:
+        """Один кадр камеры. allow_read — бюджет чтения номера в этом цикле не израсходован.
+        Возвращает True, если номер читался."""
         state = self.states[cid]
         if not src.online():
             self.suspend_tracking(cid)
-            return
+            return False
         frame = src.latest()
         if frame is None or frame.seq == state.last_seq:
-            return
+            return False
         state.last_seq = frame.seq
         t0 = time.perf_counter()
         detections = self.detector(frame.image)
@@ -226,17 +270,24 @@ class Pipeline:
         state.frames += 1
         tracking = self.camera_tracking(cid)
         tracks = tracking.tracker.update(detections)
+        h, w = frame.image.shape[:2]
+        in_zones = assign_zones(tracks, self.zones.get(cid, ()), self.zone_checker, w, h)
+        tracking.plates.observe(frame.captured_at, tracks)
+        read = allow_read and self.read_plate(cid, tracking, frame, tracks, in_zones)
         try:
-            self.update_sessions(cid, tracking, frame, tracks)
+            self.update_sessions(cid, tracking, frame, tracks, in_zones)
         except Exception:
             log.exception("camera %d: session update failed", cid)
+        tracking.plates.maintain(frame.captured_at)
         track_ids = {t.index: t.id for t in tracks}
-        live = draw_detections(frame.image, detections, self.zones.get(cid, ()), track_ids)
+        live = draw_detections(frame.image, detections, self.zones.get(cid, ()), track_ids,
+                               self.plate_labels(tracking, tracks))
         write_jpeg_atomic(live_path(cid), live)
         now = time.monotonic()
         if now - state.last_raw_at >= RAW_FRAME_SEC:
             write_jpeg_atomic(raw_path(cid), frame.image)
             state.last_raw_at = now
+        return read
 
     def log_stats(self) -> None:
         now = time.monotonic()
@@ -245,11 +296,14 @@ class Pipeline:
             if elapsed < STATS_SEC:
                 continue
             if state.frames:
+                plate = (f", plate reading {state.plate_ms / state.plate_reads:.0f} ms × {state.plate_reads}"
+                         if state.plate_reads else "")
                 log.info(
-                    "camera %d: %.1f frames/s, detection %.0f ms per frame",
-                    cid, state.frames / elapsed, state.detect_ms / state.frames,
+                    "camera %d: %.1f frames/s, detection %.0f ms per frame%s",
+                    cid, state.frames / elapsed, state.detect_ms / state.frames, plate,
                 )
             state.frames, state.detect_ms, state.window_start = 0, 0.0, now
+            state.plate_reads, state.plate_ms = 0, 0.0
 
     def run(self, stop: threading.Event) -> None:
         next_reload = next_zones = 0.0
@@ -268,9 +322,10 @@ class Pipeline:
                 except Exception:
                     log.exception("worker: zones reload failed")
                 next_zones = now + ZONES_RELOAD_SEC
+            read_done = False  # за один цикл читается не больше одного номера (ARCHITECTURE 2.3, п. 7)
             for cid, src in list(self.sources.items()):
                 try:
-                    self.process_camera(cid, src)
+                    read_done = self.process_camera(cid, src, allow_read=not read_done) or read_done
                 except Exception:
                     log.exception("camera %d: frame processing failed", cid)
             self.log_stats()
@@ -304,7 +359,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
     init_db()
-    pipeline = Pipeline(VehicleDetector(session_options()))
+    options = session_options()  # общие для всех четырёх моделей (ARCHITECTURE 2.1)
+    pipeline = Pipeline(VehicleDetector(options), PlateReader(options))
     log.info("worker started")
     pipeline.run(_stop)
     log.info("worker stopped")
