@@ -22,6 +22,14 @@ class Page:
         return self.number < self.total_pages
 
 
+def page_number(raw: str | None) -> int:
+    """Номер страницы из адреса: не число — первая страница (а не ответ об ошибке)."""
+    try:
+        return int(raw or 1)
+    except ValueError:
+        return 1
+
+
 def paginate(s, query, page: int) -> Page:
     """query — select(...) с сортировкой. Номер страницы за пределами — ближайшая существующая."""
     total = s.scalar(select(func.count()).select_from(query.order_by(None).subquery())) or 0

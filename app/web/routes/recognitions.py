@@ -11,20 +11,22 @@ from core.db import session
 from core.models import Camera, Recognition, User
 from core.plates import format_plate
 from web.auth import Forbidden, require
-from web.pagination import paginate
+from web.pagination import page_number, paginate
 from web.templating import render
 
 router = APIRouter()
 
-# frames/2026/12/05/s000123_entry.jpg, frames/2026/12/05/r000456_vehicle.jpg (ARCHITECTURE 4)
-FRAME_PATH = re.compile(r"^frames/\d{4}/\d{2}/\d{2}/(s\d{6}_(entry|exit)|r\d{6}_(vehicle|plate))\.jpg$")
+# frames/2026/12/05/s000123_entry.jpg, frames/2026/12/05/r000456_vehicle.jpg (ARCHITECTURE 4);
+# номер дополняется нулями до 6 цифр, с миллионной записи цифр становится больше
+FRAME_PATH = re.compile(r"^frames/\d{4}/\d{2}/\d{2}/(s\d{6,}_(entry|exit)|r\d{6,}_(vehicle|plate))\.jpg$")
 SESSION_FRAME = re.compile(r"_(entry|exit)\.jpg$")
 
 
 @router.get("/recognitions")
-def recognitions(request: Request, page: int = 1, user: User = Depends(require("admin", "operator"))):
+def recognitions(request: Request, page: str | None = None, user: User = Depends(require("admin", "operator"))):
+    query = select(Recognition).order_by(Recognition.captured_at.desc(), Recognition.id.desc())
     with session() as s:
-        result = paginate(s, select(Recognition).order_by(Recognition.captured_at.desc(), Recognition.id.desc()), page)
+        result = paginate(s, query, page_number(page))
         cameras = {c.id: c.name for c in s.scalars(select(Camera))}
     return render(request, "recognitions.html",
                   {"page": result, "cameras": cameras, "format_plate": format_plate})

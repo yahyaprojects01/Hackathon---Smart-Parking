@@ -103,3 +103,19 @@ def test_recipient_sees_only_entry_and_exit_frames(client, make_user):
     assert client.get("/frames/frames/2026/12/05/s000001_entry.jpg").status_code == 200
     assert client.get("/frames/frames/2026/12/05/s000001_exit.jpg").status_code == 200
     assert client.get("/frames/frames/2026/12/05/r000001_vehicle.jpg").status_code == 403
+
+
+def test_bad_page_number_shows_first_page(client):
+    add_records(1)
+    login(client)
+    r = client.get("/recognitions?page=abc")
+    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
+    assert r.text.count("sp-rec-frame") == 1
+
+
+def test_frames_with_seven_digit_ids(client):
+    write_frame("frames/2026/12/05/r1000000_vehicle.jpg")
+    write_frame("frames/2026/12/05/s1234567_exit.jpg")
+    login(client)
+    assert client.get("/frames/frames/2026/12/05/r1000000_vehicle.jpg").status_code == 200
+    assert client.get("/frames/frames/2026/12/05/s1234567_exit.jpg").status_code == 200
