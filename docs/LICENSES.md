@@ -28,7 +28,7 @@
 | onnxruntime | 1.32.0 | MIT | Инференс моделей |
 | opencv-python-headless | 5.1.0.95 | Apache-2.0 | Видеопоток, обработка кадров |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | Вычисления |
-| supervision | 0.32.0 | MIT | Трекинг ByteTrack, зоны |
+| supervision | 0.30.9 | MIT | Трекинг ByteTrack, зоны |
 | fast-plate-ocr | 1.1.0 | MIT | OCR номеров |
 | open-image-models | 0.6.0 | MIT | Детекция номеров |
 | fastapi | 0.165.0 | MIT | Веб-сервер, API |

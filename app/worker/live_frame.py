@@ -4,12 +4,14 @@
 """
 
 import os
+from datetime import datetime
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from core.config import data_dir
+from core.timeutil import fmt_datetime
 from worker.detector import Detection
 
 JPEG_QUALITY = 80
@@ -70,15 +72,39 @@ def draw_zones(image: np.ndarray, zones) -> None:
         draw_label(image, f"{zone.free}/{zone.capacity}", int(top[0]), int(top[1]) - 4, ZONE_COLOR, scale)
 
 
-def draw_detections(frame: np.ndarray, detections: list[Detection], zones=()) -> np.ndarray:
+def draw_detections(frame: np.ndarray, detections: list[Detection], zones=(), track_ids=None) -> np.ndarray:
+    """Живой кадр. track_ids — номер трека по индексу рамки: подпись `car #12`."""
     image = frame.copy()
     draw_zones(image, zones)
     scale = _scale(image)
     thickness = max(2, round(2 * scale))
-    for d in detections:
+    track_ids = track_ids or {}
+    for i, d in enumerate(detections):
         x1, y1, x2, y2 = (int(round(v)) for v in d.bbox)
         cv2.rectangle(image, (x1, y1), (x2, y2), VEHICLE_COLOR, thickness)
-        draw_label(image, f"{d.label} {d.score:.2f}", x1, y1, VEHICLE_COLOR, scale)
+        tid = track_ids.get(i)
+        label = f"{d.label} #{tid}" if tid is not None else f"{d.label} {d.score:.2f}"
+        draw_label(image, label, x1, y1, VEHICLE_COLOR, scale)
+    return image
+
+
+EVENT_BOX_COLOR = (0, 0, 255)  # BGR, красный: рамка машины на кадре въезда и выезда
+
+
+def draw_event_frame(frame: np.ndarray, bbox, at: datetime, camera_id: int, tz_name: str) -> np.ndarray:
+    """Кадр въезда или выезда (ARCHITECTURE 2.2): рамка машины, в углу дата и время
+    в часовом поясе из настроек и ID камеры — `05.12.2026 14:02:10  CAM 1`."""
+    image = frame.copy()
+    scale = _scale(image)
+    x1, y1, x2, y2 = (int(round(v)) for v in bbox)
+    cv2.rectangle(image, (x1, y1), (x2, y2), EVENT_BOX_COLOR, max(2, round(3 * scale)))
+    text = f"{fmt_datetime(at, tz_name)}  CAM {camera_id}"
+    font_scale = 0.8 * scale
+    thickness = max(1, round(2 * scale))
+    (tw, th), base = cv2.getTextSize(text, FONT, font_scale, thickness)
+    pad = round(8 * scale)
+    cv2.rectangle(image, (0, 0), (tw + 2 * pad, th + base + 2 * pad), (0, 0, 0), -1)
+    cv2.putText(image, text, (pad, pad + th), FONT, font_scale, (255, 255, 255), thickness, cv2.LINE_AA)
     return image
 
 

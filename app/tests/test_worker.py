@@ -200,3 +200,24 @@ def test_rtsp_credentials_never_logged(caplog, monkeypatch):
     messages = " ".join(r.getMessage() for r in caplog.records)
     assert "camera 7: start, source rtsp://***" in messages
     assert "S3cretPass" not in messages and "viewer" not in messages and "127.0.0.1" not in messages
+
+
+def test_run_stops_camera_threads(tmp_path):
+    """При остановке worker дожидается потоков камер: выход из процесса посреди чтения кадра OpenCV аварийный."""
+    import threading
+
+    path = _make_video(tmp_path / "a.avi", frames=50)
+    with db.session() as s:
+        s.add(Camera(name="A", source_url=path, loop=True, enabled=True))
+        s.commit()
+    p = Pipeline(FakeDetector())
+    stop = threading.Event()
+    t = threading.Thread(target=p.run, args=(stop,), daemon=True)
+    t.start()
+    assert _wait(lambda: 1 in p.sources and p.sources[1].online())
+    src = p.sources[1]
+    stop.set()
+    t.join(15)
+    assert not t.is_alive() and not src.is_alive()
+    with db.session() as s:
+        assert s.get(Camera, 1).status == "offline"

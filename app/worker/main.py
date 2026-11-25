@@ -1,7 +1,8 @@
 """ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
 
-Потоки чтения камер, детекция машин с частотой process_fps, живой кадр
-с зонами и рамками, чистый кадр для редактора зон, статус камер в БД.
+Потоки чтения камер, детекция машин с частотой process_fps, трекинг и автомат
+стоянок по зонам, живой кадр с зонами и рамками, чистый кадр для редактора зон,
+статус камер в БД.
 Настройки и камеры перечитываются из БД каждые 3 с, зоны — каждую секунду.
 """
 
@@ -14,10 +15,12 @@ from dataclasses import dataclass, field
 from sqlalchemy import func, select
 
 from core.config import setup_logging
-from core.db import get_settings, init_db, session
+from core.db import DEFAULT_SETTINGS, get_settings, init_db, session
 from core.models import Camera, ParkingSession, Zone
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
+from worker.sessions import ZoneMachine
+from worker.tracker import Track, VehicleTracker, ZoneChecker
 from worker.video_source import VideoSource
 
 log = logging.getLogger("worker")
@@ -26,6 +29,7 @@ SETTINGS_RELOAD_SEC = 3  # настройки и камеры (ARCHITECTURE 2.1,
 ZONES_RELOAD_SEC = 1  # зоны: изменение видно на живом видео не позже чем через 3 с
 RAW_FRAME_SEC = 3  # чистый кадр для редактора зон (ARCHITECTURE 2.1, п. 8)
 STATS_SEC = 10  # строка скорости обработки в логе
+STOP_JOIN_SEC = 6  # ожидание потоков камер при остановке (чтение RTSP прерывается не дольше 5 с)
 
 _stop = threading.Event()
 
@@ -80,13 +84,41 @@ class CameraState:
     window_start: float = field(default_factory=time.monotonic)
 
 
+@dataclass
+class CameraTracking:
+    """Трекер камеры и автоматы её зон. Создаётся на первом кадре после запуска
+    worker, включения камеры или возврата в сеть: открытые стоянки загружаются
+    из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
+    tracker: VehicleTracker
+    machines: dict[int, ZoneMachine] = field(default_factory=dict)
+
+
+def assign_zones(tracks: list[Track], zones, checker: ZoneChecker, width: int, height: int) -> dict[int, dict]:
+    """Треки в каждой зоне: id зоны → {id трека: рамка}. Трек относится не больше чем к одной зоне
+    (первой по порядку id), даже если зоны пересекаются."""
+    taken: set[int] = set()
+    out: dict[int, dict] = {}
+    for z in zones:
+        mask = checker.inside(z.polygon, tracks, width, height)
+        out[z.id] = {t.id: t.bbox for t, m in zip(tracks, mask) if m and t.id not in taken}
+        taken.update(out[z.id])
+    return out
+
+
 class Pipeline:
     def __init__(self, detector):
         self.detector = detector
         self.sources: dict[int, VideoSource] = {}
         self.states: dict[int, CameraState] = {}
         self.zones: dict[int, list[ZoneConfig]] = {}
+        self.tracking: dict[int, CameraTracking] = {}
+        self.zone_checker = ZoneChecker()
         self.process_fps = 2
+        self.settings = {
+            "enter_confirm_sec": int(DEFAULT_SETTINGS["enter_confirm_sec"]),
+            "exit_confirm_sec": int(DEFAULT_SETTINGS["exit_confirm_sec"]),
+            "timezone": DEFAULT_SETTINGS["timezone"],
+        }
 
     # --- камеры ---
 
@@ -98,11 +130,13 @@ class Pipeline:
             if cam is None or cam.source != self.sources[cid].source:
                 self.sources.pop(cid).stop()
                 self.states.pop(cid, None)
+                self.suspend_tracking(cid)
         for cid, cam in enabled.items():
             src = self.sources.get(cid)
             if src is not None and src.finished and cam.loop and not src.loop:
                 # файл уже проигран один раз, а повтор включили — запускаем заново
                 self.sources.pop(cid).stop()
+                self.suspend_tracking(cid)
                 src = None
             if src is None:
                 src = VideoSource(cid, cam.source, cam.loop)
@@ -118,6 +152,7 @@ class Pipeline:
             cams = s.scalars(select(Camera)).all()
             configs = [CameraConfig(c.id, c.source_url, c.loop, c.enabled) for c in cams]
             self.process_fps = max(1, settings["process_fps"])
+            self.settings = {k: settings[k] for k in ("enter_confirm_sec", "exit_confirm_sec", "timezone")}
             self.sync_cameras(configs)
             for cam in cams:
                 src = self.sources.get(cam.id)
@@ -135,17 +170,66 @@ class Pipeline:
 
     # --- обработка ---
 
+    # --- трекинг и стоянки ---
+
+    def suspend_tracking(self, cid: int) -> None:
+        """Камера выключена, не в сети или сменился трекер: состояние стоянок — в БД, трекинг — заново."""
+        tracking = self.tracking.pop(cid, None)
+        if tracking is None:
+            return
+        for machine in tracking.machines.values():
+            try:
+                machine.save(self.settings["timezone"])
+            except Exception:
+                log.exception("camera %d: could not save session state", cid)
+
+    def camera_tracking(self, cid: int) -> CameraTracking:
+        tracking = self.tracking.get(cid)
+        if tracking is not None and tracking.tracker.fps != self.process_fps:
+            self.suspend_tracking(cid)  # ByteTrack считает буфер в кадрах: при новой частоте — новый трекер
+            tracking = None
+        if tracking is None:
+            tracking = self.tracking[cid] = CameraTracking(VehicleTracker(self.process_fps))
+        return tracking
+
+    def update_sessions(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track]) -> None:
+        zones = self.zones.get(cid, ())
+        h, w = frame.image.shape[:2]
+        in_zones = assign_zones(tracks, zones, self.zone_checker, w, h)
+        all_ids = {t.id for t in tracks}
+        for z in zones:
+            machine = tracking.machines.get(z.id)
+            if machine is None:
+                machine = tracking.machines[z.id] = ZoneMachine(cid, z.id)
+            inside = in_zones[z.id]
+            machine.update(frame.captured_at, frame.image, inside, all_ids - inside.keys(), self.settings)
+        for zid in set(tracking.machines) - {z.id for z in zones}:
+            tracking.machines.pop(zid).save(self.settings["timezone"])  # зону удалили
+
+    # --- обработка ---
+
     def process_camera(self, cid: int, src: VideoSource) -> None:
         state = self.states[cid]
+        if not src.online():
+            self.suspend_tracking(cid)
+            return
         frame = src.latest()
-        if frame is None or frame.seq == state.last_seq or not src.online():
+        if frame is None or frame.seq == state.last_seq:
             return
         state.last_seq = frame.seq
         t0 = time.perf_counter()
         detections = self.detector(frame.image)
         state.detect_ms += (time.perf_counter() - t0) * 1000
         state.frames += 1
-        write_jpeg_atomic(live_path(cid), draw_detections(frame.image, detections, self.zones.get(cid, ())))
+        tracking = self.camera_tracking(cid)
+        tracks = tracking.tracker.update(detections)
+        try:
+            self.update_sessions(cid, tracking, frame, tracks)
+        except Exception:
+            log.exception("camera %d: session update failed", cid)
+        track_ids = {t.index: t.id for t in tracks}
+        live = draw_detections(frame.image, detections, self.zones.get(cid, ()), track_ids)
+        write_jpeg_atomic(live_path(cid), live)
         now = time.monotonic()
         if now - state.last_raw_at >= RAW_FRAME_SEC:
             write_jpeg_atomic(raw_path(cid), frame.image)
@@ -195,6 +279,14 @@ class Pipeline:
                 next_tick = time.monotonic()  # не успели — следующий кадр сразу, без догоняния
         for src in self.sources.values():
             src.stop()
+        # дождаться потоков камер: выход из процесса, пока поток внутри чтения кадра OpenCV,
+        # обрывается аварийно («FATAL: exception not rethrown»)
+        deadline = time.monotonic() + STOP_JOIN_SEC
+        for src in self.sources.values():
+            if src.is_alive():
+                src.join(max(0.1, deadline - time.monotonic()))
+        for cid in list(self.tracking):
+            self.suspend_tracking(cid)  # последнее состояние стоянок — в БД
         try:
             with session() as s:
                 for cam in s.scalars(select(Camera)):
