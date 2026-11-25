@@ -16,6 +16,7 @@ from sqlalchemy import select
 from core.db import session
 from core.models import Camera, User, Zone
 from web.auth import require
+from web.params import FormId, PathId, QueryId
 from web.templating import render
 
 log = logging.getLogger("web.zones")
@@ -143,7 +144,7 @@ def _redirect(camera_id: int, zone_id: int | None = None, saved: bool = False) -
 
 
 @router.get("")
-def zones_page(request: Request, camera: int | None = None, zone: str | None = None,
+def zones_page(request: Request, camera: QueryId = None, zone: str | None = None,
                user: User = Depends(admin_only)):
     return _page(request, camera, zone)
 
@@ -151,7 +152,7 @@ def zones_page(request: Request, camera: int | None = None, zone: str | None = N
 @router.post("")
 def zone_create(
     request: Request,
-    camera_id: int = Form(...),
+    camera_id: FormId,
     name: str = Form(""),
     capacity: str = Form(""),
     polygon: str = Form(""),
@@ -177,7 +178,7 @@ def zone_create(
 @router.post("/{zone_id}")
 def zone_save(
     request: Request,
-    zone_id: int,
+    zone_id: PathId,
     name: str = Form(""),
     capacity: str = Form(""),
     polygon: str = Form(""),
@@ -198,7 +199,7 @@ def zone_save(
 
 
 @router.post("/{zone_id}/delete")
-def zone_delete(zone_id: int, user: User = Depends(admin_only)):
+def zone_delete(zone_id: PathId, user: User = Depends(admin_only)):
     zone = _get_zone(zone_id)
     with session() as s:
         s.get(Zone, zone_id).enabled = False

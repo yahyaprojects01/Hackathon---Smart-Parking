@@ -10,6 +10,7 @@ from core.config import data_dir
 from core.db import session
 from core.models import Camera, User
 from web.auth import require
+from web.params import PathId
 
 router = APIRouter()
 
@@ -40,12 +41,12 @@ def _jpeg(path: Path) -> Response:
 
 
 @router.get("/api/cameras/{camera_id}/live.jpg")
-def live_jpg(camera_id: int, user: User = Depends(require("admin", "operator"))):
+def live_jpg(camera_id: PathId, user: User = Depends(require("admin", "operator"))):
     return _jpeg(_frame_file(camera_id, raw=False))
 
 
 @router.get("/api/cameras/{camera_id}/snapshot")
-def snapshot(camera_id: int, user: User = Depends(require("admin", "operator"))):
+def snapshot(camera_id: PathId, user: User = Depends(require("admin", "operator"))):
     """Чистый кадр для редактора зон. Только у включённой камеры в сети: старый кадр
     выключенной камеры мог быть снят с другого источника (ARCHITECTURE 6.2)."""
     path = _frame_file(camera_id, raw=True)
@@ -57,7 +58,7 @@ def snapshot(camera_id: int, user: User = Depends(require("admin", "operator")))
 
 
 @router.get("/api/cameras/{camera_id}/live.mjpeg")
-async def live_mjpeg(request: Request, camera_id: int, user: User = Depends(require("admin", "operator"))):
+async def live_mjpeg(request: Request, camera_id: PathId, user: User = Depends(require("admin", "operator"))):
     path = _frame_file(camera_id, raw=False)
 
     async def frames():

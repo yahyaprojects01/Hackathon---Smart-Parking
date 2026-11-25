@@ -14,6 +14,7 @@ from core.add_camera import validate_source
 from core.db import session
 from core.models import Camera, User, mask_source_ui
 from web.auth import require
+from web.params import PathId
 from web.templating import render
 
 log = logging.getLogger("web.cameras")
@@ -94,14 +95,14 @@ def _get(camera_id: int) -> Camera:
 
 
 @router.get("/{camera_id}")
-def camera_edit_page(request: Request, camera_id: int, user: User = Depends(admin_only)):
+def camera_edit_page(request: Request, camera_id: PathId, user: User = Depends(admin_only)):
     return _edit_page(request, _get(camera_id))
 
 
 @router.post("/{camera_id}")
 def camera_save(
     request: Request,
-    camera_id: int,
+    camera_id: PathId,
     name: str = Form(""),
     source: str = Form(""),
     loop: str | None = Form(None),
@@ -125,7 +126,7 @@ def camera_save(
 
 
 @router.post("/{camera_id}/enabled")
-def camera_toggle(camera_id: int, enabled: str | None = Form(None), user: User = Depends(admin_only)):
+def camera_toggle(camera_id: PathId, enabled: str | None = Form(None), user: User = Depends(admin_only)):
     """Переключатель «Включена» прямо в списке камер."""
     _get(camera_id)
     with session() as s:

@@ -68,6 +68,22 @@ def test_missing_session_is_404(client):
     assert r.status_code == 404 and "Страница не найдена" in r.text
 
 
+def test_bad_ids_in_address_are_404_page(client):
+    """Не число и число вне диапазона SQLite — страница «не найдена», а не JSON 422 и не ошибка 500."""
+    huge = "99999999999999999999"
+    assert client.get("/sessions/abc", follow_redirects=False).status_code == 303  # без входа — на вход
+    login(client)
+    for url in ("/sessions/abc", "/sessions/0", f"/sessions/{huge}", f"/api/cameras/{huge}/live.jpg",
+                f"/api/cameras/{huge}/snapshot", f"/monitoring/cameras/{huge}/status", f"/admin/cameras/{huge}",
+                f"/admin/zones?camera={huge}", "/admin/zones?camera=abc"):
+        r = client.get(url)
+        assert r.status_code == 404 and "Страница не найдена" in r.text, url
+    for url, data in ((f"/sessions/{huge}/plate", {"plate": "056AF11"}), (f"/admin/zones/{huge}/delete", {}),
+                      ("/admin/zones", {"camera_id": huge, "name": "Z", "capacity": "1", "polygon": "[]"})):
+        r = client.post(url, data=data)
+        assert r.status_code == 404 and "Страница не найдена" in r.text, url
+
+
 def test_operator_corrects_plate(client, place, make_user):
     sid = add_session(place, plate=None, plate_status="unrecognized")
     add_delivery(sid, "sent")

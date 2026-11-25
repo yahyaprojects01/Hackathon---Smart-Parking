@@ -6,6 +6,7 @@ from sqlalchemy import select
 from core.db import session
 from core.models import Camera, User
 from web.auth import require
+from web.params import PathId
 from web.templating import render
 
 router = APIRouter()
@@ -20,7 +21,7 @@ def monitoring(request: Request, user: User = Depends(staff)):
 
 
 @router.get("/monitoring/cameras/{camera_id}/status")
-def camera_status(request: Request, camera_id: int, user: User = Depends(staff)):
+def camera_status(request: Request, camera_id: PathId, user: User = Depends(staff)):
     """HTMX-фрагмент: состояние камеры, обновляется на мониторинге каждые 3 с."""
     with session() as s:
         cam = s.get(Camera, camera_id)

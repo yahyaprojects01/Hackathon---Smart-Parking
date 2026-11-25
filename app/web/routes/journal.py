@@ -14,6 +14,7 @@ from core.models import Camera, Delivery, ParkingSession, User, Zone, utcnow
 from core.plates import CORRECTED_PLATE, normalize_input
 from core.timeutil import entry_period_utc
 from web.auth import require
+from web.params import PathId
 from web.export_xlsx import XLSX_MEDIA_TYPE, build_journal_xlsx, export_filename
 from web.pagination import page_number, paginate
 from web.templating import render, request_lang
@@ -160,12 +161,12 @@ def _card(request: Request, session_id: int, user: User, form_plate: str | None 
 
 
 @router.get("/sessions/{session_id}")
-def session_card(request: Request, session_id: int, user: User = Depends(anyone)):
+def session_card(request: Request, session_id: PathId, user: User = Depends(anyone)):
     return _card(request, session_id, user)
 
 
 @router.post("/sessions/{session_id}/plate")
-def correct_plate(request: Request, session_id: int, plate: str = Form(""), user: User = Depends(staff)):
+def correct_plate(request: Request, session_id: PathId, plate: str = Form(""), user: User = Depends(staff)):
     """Исправление номера оператором (ARCHITECTURE 6.1): `corrected`, сумма и отправка не меняются."""
     value = normalize_input(plate)
     error = None if CORRECTED_PLATE.match(value) else ("common.required" if not value else "journal.filter_plate_hint")

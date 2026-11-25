@@ -4,6 +4,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -56,6 +57,11 @@ def create_app() -> FastAPI:
     @app.exception_handler(auth.Forbidden)
     async def _forbidden(request: Request, _exc):
         return render(request, "error.html", {"message": "login.forbidden"}, status_code=403)
+
+    @app.exception_handler(RequestValidationError)
+    async def _bad_request(request: Request, _exc):
+        # ID не число или вне диапазона (web.params): такой записи нет — страница 404, а не JSON и не 500
+        return render(request, "error.html", {"message": "common.not_found"}, status_code=404)
 
     @app.exception_handler(StarletteHTTPException)
     async def _http_error(request: Request, exc: StarletteHTTPException):

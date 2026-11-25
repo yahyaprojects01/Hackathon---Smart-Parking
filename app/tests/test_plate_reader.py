@@ -309,6 +309,26 @@ def test_corrected_plate_not_overwritten(zone_ids):
     assert (s.status, s.plate, s.plate_status) == ("closed", "191AVO03", "corrected")
 
 
+def test_correction_saved_between_worker_read_and_write_is_kept(zone_ids):
+    """Гонка: оператор сохранил номер после того, как worker прочитал строку, но до его записи."""
+    cid, zid = zone_ids
+    m, p = ZoneMachine(cid, zid), PlateTracks(cid)
+    run(m, p, 0, 12, {1: BOX}, reads={1: "191AVO02"})
+    a = m.sessions[0]
+    a.plate, a.plate_status = "056AF11", "recognized"  # лидер голосования только что сменился
+    with db.session() as worker_s:
+        row = worker_s.get(ParkingSession, a.id)  # worker прочитал строку: номер ещё не исправлен
+        with db.session() as web_s:
+            web_row = web_s.get(ParkingSession, a.id)
+            web_row.plate, web_row.plate_status = "191AVO03", "corrected"
+            web_s.commit()
+        ZoneMachine._apply_plate(worker_s, row, a)
+        worker_s.commit()
+    s = sessions()[0]
+    assert (s.plate, s.plate_status) == ("191AVO03", "corrected")
+    assert (a.plate, a.plate_status) == ("191AVO03", "corrected")  # worker перенял исправление
+
+
 # --- конвейер ---
 
 class FakeReader:

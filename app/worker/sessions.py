@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from core.config import data_dir
 from core.db import get_settings
@@ -269,19 +269,29 @@ class ZoneMachine:
                  tid, a.plate or "unrecognized")
 
     @staticmethod
-    def _apply_plate(row: ParkingSession, a: ActiveSession) -> None:
-        """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8)."""
+    def _apply_plate(s, row: ParkingSession, a: ActiveSession) -> None:
+        """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8).
+
+        Запись условная (`WHERE plate_status <> 'corrected'`) и строка перечитывается в той же транзакции:
+        исправление, которое оператор сохранил между чтением строки и записью, тоже остаётся.
+        """
+        if row.plate_status != "corrected" and (row.plate, row.plate_status) != (a.plate, a.plate_status):
+            s.execute(
+                update(ParkingSession)
+                .where(ParkingSession.id == row.id, ParkingSession.plate_status != "corrected")
+                .values(plate=a.plate, plate_status=a.plate_status)
+                .execution_options(synchronize_session=False)
+            )
+            s.refresh(row, ["plate", "plate_status"])
         if row.plate_status == "corrected":
             a.plate, a.plate_status = row.plate, row.plate_status
-            return
-        row.plate, row.plate_status = a.plate, a.plate_status
 
     def _write_plate(self, a: ActiveSession) -> None:
         with db_session() as s:
             row = s.get(ParkingSession, a.id)
             if row is None or row.status != "active":
                 return
-            self._apply_plate(row, a)
+            self._apply_plate(s, row, a)
             s.commit()
         log.info("session %d: plate %s (%s)", a.id, a.plate or "-", a.plate_status)
 
@@ -297,7 +307,7 @@ class ZoneMachine:
                     continue
                 row.last_seen_at = a.last_seen_at
                 row.last_bbox = _bbox_json(a.last_bbox) if a.last_bbox else None
-                self._apply_plate(row, a)
+                self._apply_plate(s, row, a)
                 if a.exit_dirty and a.exit_shot is not None:
                     row.exit_frame_path = row.exit_frame_path or frame_path(a.id, a.entry_at, "exit")
                     _write_frame(row.exit_frame_path, a.exit_shot, self.camera_id, tz)
@@ -315,7 +325,7 @@ class ZoneMachine:
                     _write_frame(row.exit_frame_path, a.exit_shot, self.camera_id, tz)
                 if a.last_bbox:
                     row.last_bbox = _bbox_json(a.last_bbox)
-                self._apply_plate(row, a)
+                self._apply_plate(s, row, a)
                 close_row(s, row, a.last_seen_at)
                 s.commit()
         self.sessions.remove(a)
