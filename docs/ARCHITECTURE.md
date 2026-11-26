@@ -453,19 +453,20 @@ smart-parking/
 ├─ docs/
 │  ├─ STACK.md
 │  ├─ ARCHITECTURE.md
-│  └─ LICENSES.md             перечень моделей и библиотек с лицензиями
+│  ├─ LICENSES.md             перечень моделей и библиотек с лицензиями
+│  └─ screenshots/            скриншоты для README (кадры демо-роликов из открытых записей)
 └─ app/                       контекст сборки Docker-образа
    ├─ Dockerfile              один образ для web и worker
    ├─ requirements.lock.txt
    ├─ models/                 веса ONNX (Git LFS)
-   ├─ core/                   общее: config, db, models (SQLAlchemy), tariff, plates (шаблоны РК), i18n, timeutil (показ времени в часовом поясе настроек и длительностей), add_camera
+   ├─ core/                   общее: config, db, models (SQLAlchemy), tariff, plates (шаблоны РК), i18n, timeutil (показ времени в часовом поясе настроек и длительностей), analytics (свободные места, загруженность, начисления), add_camera
    ├─ worker/                 main, video_source, detector, tracker, plate_reader, sessions, live_frame
-   ├─ web/                    main, auth, routes/, telegram_sender, export_xlsx, analytics
+   ├─ web/                    main, auth, routes/, telegram_sender, export_xlsx, templating, pagination, params
    ├─ templates/              Jinja2
    ├─ static/                 vendor/ (Bootstrap, Bootstrap Icons, HTMX, Chart.js), zone_editor.js, css, favicon.svg
    ├─ locales/                ru.json, kk.json
    ├─ tools/                  eval_ocr.py — точность OCR по папке кропов с разметкой, label_set.py — выборка кропов для разметки (раздел 10); demo_video.py — заготовки демо-роликов (раздел 2.5)
-   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py, test_closing.py, test_settings_page.py, test_journal.py, test_session_card.py, test_export_xlsx.py, test_telegram.py, test_channels.py, test_users.py, test_cabinet.py, test_access_matrix.py, test_tools.py (внутри образа, запуск через pytest)
+   └─ tests/                  test_tariff.py, test_plates.py, test_sessions.py, test_auth.py, test_i18n.py, test_db.py, test_add_camera.py, test_cameras.py, test_worker.py, test_zones.py, test_plate_reader.py, test_recognitions.py, test_closing.py, test_settings_page.py, test_journal.py, test_session_card.py, test_export_xlsx.py, test_telegram.py, test_channels.py, test_users.py, test_cabinet.py, test_access_matrix.py, test_tools.py, test_analytics.py, test_kk_pages.py (внутри образа, запуск через pytest)
 ```
 
 Внутренние рабочие документы (`CLAUDE.md`, `docs/IMPLEMENTATION_PLAN.md`, `docs/CHECKLIST.md`, `docs/I18N.md`, `docs/README_DRAFT.md`, `docs/OPEN_QUESTIONS.md`) лежат в папке проекта, но в репозиторий не попадают (`.gitignore`): переводы переходят в `app/locales/`, черновик README — в `README.md`.
