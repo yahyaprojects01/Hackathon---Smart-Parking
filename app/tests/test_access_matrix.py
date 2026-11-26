@@ -30,6 +30,7 @@ R_PLATE = "frames/2026/12/05/r000001_plate.jpg"
 MATRIX = [
     ("GET", "/", "/", None, None, STAFF),
     ("GET", "/monitoring/cameras/{camera_id}/status", "/monitoring/cameras/1/status", None, HX, STAFF),
+    ("GET", "/monitoring/summary", "/monitoring/summary", None, HX, STAFF),
     ("GET", "/journal", "/journal", None, None, STAFF),
     ("GET", "/journal", "/journal?plate=191", None, HX, STAFF),
     ("GET", "/journal/export.xlsx", "/journal/export.xlsx", None, None, STAFF),

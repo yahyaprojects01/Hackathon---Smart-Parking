@@ -1,0 +1,55 @@
+{# Панель мониторинга: обновляется одним фрагментом каждые 3 с (ARCHITECTURE 6.1 «Мониторинг») #}
+{% macro plate_link(r) -%}
+<a class="text-decoration-none" href="/sessions/{{ r.id }}">
+  {%- if r.plate %}<span class="sp-plate">{{ format_plate(r.plate) }}</span>
+  {%- else %}<span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>{% endif -%}
+</a>
+{%- endmacro %}
+<div id="mon-summary" class="d-flex flex-column gap-4" hx-get="/monitoring/summary" hx-trigger="every 3s" hx-swap="outerHTML">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-body fw-semibold"><i class="bi bi-p-square"></i> {{ t('an.free_now') }}</div>
+    {% if zones %}
+    <ul class="list-group list-group-flush">
+      {% for z in zones %}
+      <li class="list-group-item d-flex align-items-center justify-content-between gap-2 sp-zone-free" data-zone="{{ z.id }}">
+        <span>{{ z.name }}</span>
+        <span class="badge fs-6 {{ 'text-bg-success' if z.free else 'text-bg-danger' }}">{{ t('mon.free_places', n=z.free, total=z.capacity) }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <div class="card-body text-body-secondary">{{ t('mon.no_zones') }}</div>
+    {% endif %}
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-body fw-semibold"><i class="bi bi-car-front"></i> {{ t('mon.active_now') }}</div>
+    <ul class="list-group list-group-flush" id="mon-active">
+      {% for r in active %}
+      <li class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span>{{ plate_link(r) }} <span class="text-body-secondary small ms-1">{{ zone_names.get(r.zone_id, '') }}</span></span>
+        <span class="text-body-secondary small text-nowrap">{{ fmt_dt(r.entry_at) }}</span>
+      </li>
+      {% else %}
+      <li class="list-group-item text-body-secondary">{{ t('common.no_data') }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-body fw-semibold"><i class="bi bi-clock-history"></i> {{ t('mon.recent_events') }}</div>
+    <ul class="list-group list-group-flush" id="mon-events">
+      {% for e in events %}
+      <li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+        {% if e.kind == 'entry' %}<span class="badge text-bg-primary"><i class="bi bi-box-arrow-in-right"></i> {{ t('mon.event_entry') }}</span>
+        {% else %}<span class="badge text-bg-secondary"><i class="bi bi-box-arrow-right"></i> {{ t('mon.event_exit') }}</span>{% endif %}
+        {{ plate_link(e.row) }}
+        <span class="text-body-secondary small">{{ zone_names.get(e.row.zone_id, '') }}</span>
+        <span class="text-body-secondary small text-nowrap ms-auto">{{ fmt_dt(e.at) }}</span>
+      </li>
+      {% else %}
+      <li class="list-group-item text-body-secondary">{{ t('common.no_data') }}</li>
+      {% endfor %}
+    </ul>
+  </div>
+</div>

@@ -35,7 +35,7 @@ class Filters:
 
     @classmethod
     def parse(cls, plate: str | None, date_from: str | None, date_to: str | None) -> "Filters":
-        return cls(normalize_input(plate), _parse_date(date_from), _parse_date(date_to))
+        return cls(normalize_input(plate), parse_date(date_from), parse_date(date_to))
 
     def params(self) -> dict:
         out = {"plate": self.plate} if self.plate else {}
@@ -59,7 +59,7 @@ class Filters:
         return query
 
 
-def _parse_date(raw: str | None) -> date | None:
+def parse_date(raw: str | None) -> date | None:
     """Дата из поля `<input type="date">` (ГГГГ-ММ-ДД); другое значение фильтр не применяет."""
     try:
         return date.fromisoformat((raw or "").strip()) if raw and len(raw.strip()) == 10 else None

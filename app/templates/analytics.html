@@ -1,7 +1,114 @@
 {% extends "base.html" %}
 {% block title %}{{ t('an.title') }}{% endblock %}
 {% block content %}
-{# Графики загруженности и начислений — этап 12 (ARCHITECTURE 6.5) #}
 <h1 class="h4 mb-4">{{ t('an.title') }}</h1>
-<div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
+<form class="card border-0 shadow-sm mb-4" method="get" action="/analytics">
+  <div class="card-body row g-3 align-items-end">
+    <div class="col-sm-4 col-lg-2">
+      <label class="form-label" for="an-day">{{ t('an.day') }}</label>
+      <input class="form-control" id="an-day" name="day" type="date" value="{{ day }}">
+    </div>
+    <div class="col-sm-8 col-lg-5">
+      <span class="form-label d-block">{{ t('journal.filter_period') }}</span>
+      <div class="input-group">
+        <label class="input-group-text" for="an-from">{{ t('common.from') }}</label>
+        <input class="form-control" id="an-from" name="from" type="date" value="{{ date_from }}">
+        <label class="input-group-text" for="an-to">{{ t('common.to') }}</label>
+        <input class="form-control" id="an-to" name="to" type="date" value="{{ date_to }}">
+      </div>
+    </div>
+    <div class="col-lg-4 d-flex gap-2">
+      <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i> {{ t('common.search') }}</button>
+      <a class="btn btn-outline-secondary" href="/analytics"><i class="bi bi-x-lg"></i> {{ t('common.reset') }}</a>
+    </div>
+  </div>
+</form>
+
+<div class="row g-3 mb-4">
+  <div class="col-sm-6 col-xl-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="text-body-secondary small">{{ t('an.free_now') }}</div>
+      <div class="fs-4 fw-semibold" id="an-free">{{ t('mon.free_places', n=free, total=capacity) }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="text-body-secondary small">{{ t('an.revenue_total') }}</div>
+      <div class="fs-4 fw-semibold" id="an-revenue-total">{{ revenue.total_amount }} {{ t('common.tenge') }}</div>
+    </div></div>
+  </div>
+  <div class="col-sm-6 col-xl-3">
+    <div class="card border-0 shadow-sm h-100"><div class="card-body">
+      <div class="text-body-secondary small">{{ t('an.sessions_total') }}</div>
+      <div class="fs-4 fw-semibold" id="an-sessions-total">{{ revenue.total_count }}</div>
+      <div class="text-body-secondary small" id="an-free-count">{{ t('cabinet.free_count', n=revenue.free_count) }}</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-xl-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-body fw-semibold">{{ t('an.occupancy') }} <span class="text-body-secondary fw-normal small">· {{ day.strftime('%d.%m.%Y') }}</span></div>
+      <div class="card-body"><div class="sp-chart"><canvas id="chart-occupancy" role="img" aria-label="{{ t('an.occupancy') }}"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-xl-6">
+    <div class="card border-0 shadow-sm h-100">
+      <div class="card-header bg-body fw-semibold">{{ t('an.revenue') }} <span class="text-body-secondary fw-normal small">· {{ date_from.strftime('%d.%m.%Y') }} – {{ date_to.strftime('%d.%m.%Y') }}</span></div>
+      <div class="card-body"><div class="sp-chart"><canvas id="chart-revenue" role="img" aria-label="{{ t('an.revenue') }}"></canvas></div></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="/static/vendor/chartjs/chart.umd.min.js"></script>
+<script>
+// Графики ARCHITECTURE 6.5: один ряд на одной оси, без легенды, значение — в подсказке.
+(function () {
+  var SERIES = '#257de0', GRID = '#e9ecef', TEXT = '#6c757d';
+  var occupancy = {{ occupancy | tojson }};
+  var revenue = {{ {'days': revenue.days | map('string') | list, 'amounts': revenue.amounts, 'counts': revenue.counts} | tojson }};
+  var tr = {{ {'hour': t('an.hour'), 'day': t('an.day'), 'cars': t('an.occupancy_y'), 'tenge': t('common.tenge'),
+               'count': t('cabinet.count', n='{n}')} | tojson }};
+  Chart.defaults.color = TEXT;
+  Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function dm(iso) { var p = iso.split('-'); return p[2] + '.' + p[1]; }
+  function dmy(iso) { var p = iso.split('-'); return p[2] + '.' + p[1] + '.' + p[0]; }
+
+  function bar(id, labels, data, yTitle, xTitle, tooltip, yTick) {
+    return new Chart(document.getElementById(id), {
+      type: 'bar',
+      data: {labels: labels, datasets: [{data: data, backgroundColor: SERIES, hoverBackgroundColor: '#1a66bd',
+                                         borderRadius: 4, maxBarThickness: 24}]},
+      options: {
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: {mode: 'index', intersect: false},
+        plugins: {legend: {display: false}, tooltip: {displayColors: false, callbacks: tooltip}},
+        scales: {
+          x: {grid: {display: false}, title: {display: true, text: xTitle}},
+          y: {beginAtZero: true, grid: {color: GRID}, border: {display: false},
+              ticks: {precision: 0, callback: yTick}, title: {display: !!yTitle, text: yTitle}}
+        }
+      }
+    });
+  }
+
+  var hours = occupancy.map(function (_, h) { return pad(h); });
+  bar('chart-occupancy', hours, occupancy, tr.cars, tr.hour, {
+    title: function (items) { var h = items[0].dataIndex; return pad(h) + ':00–' + pad(h + 1) + ':00'; },
+    label: function (item) { return tr.cars + ': ' + item.raw; }
+  });
+
+  bar('chart-revenue', revenue.days.map(dm), revenue.amounts, '', tr.day, {
+    title: function (items) { return dmy(revenue.days[items[0].dataIndex]); },
+    label: function (item) {
+      return [item.raw + ' ' + tr.tenge, tr.count.replace('{n}', revenue.counts[item.dataIndex])];
+    }
+  }, function (v) { return v + ' ' + tr.tenge; });
+})();
+</script>
 {% endblock %}

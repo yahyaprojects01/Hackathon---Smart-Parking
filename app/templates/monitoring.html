@@ -2,12 +2,12 @@
 {% block title %}{{ t('mon.title') }}{% endblock %}
 {% block content %}
 <h1 class="h4 mb-4">{{ t('mon.title') }}</h1>
-{% if not cameras %}
-<div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
-{% endif %}
 <div class="row g-4">
+  <div class="col-xl-8 d-flex flex-column gap-4">
+{% if not cameras %}
+    <div class="card border-0 shadow-sm"><div class="card-body text-body-secondary">{{ t('common.no_data') }}</div></div>
+{% endif %}
 {% for cam in cameras %}
-  <div class="col-xl-8">
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-body d-flex flex-wrap align-items-center gap-2">
         <i class="bi bi-camera-video"></i>
@@ -19,8 +19,11 @@
         <img class="sp-live-img" src="/api/cameras/{{ cam.id }}/live.mjpeg" alt="{{ t('mon.live') }} — {{ cam.name }}">
       </div>
     </div>
-  </div>
 {% endfor %}
+  </div>
+  <div class="col-xl-4">
+{% include "_monitoring_summary.html" %}
+  </div>
 </div>
 {% endblock %}
 {% block scripts %}

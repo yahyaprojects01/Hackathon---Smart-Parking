@@ -31,3 +31,4 @@
 .sp-calc th { font-weight: 400; color: var(--bs-secondary-color); }
 .sp-plate-input { font-family: var(--bs-font-monospace); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .sp-scale { cursor: help; }
+.sp-chart { position: relative; height: 280px; }
