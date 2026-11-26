@@ -182,6 +182,7 @@
   "users.password_keep": "Оставьте пустым, чтобы не менять пароль",
   "tg.header": "🅿️ Стоянка завершена",
   "tg.plate": "Номер: {plate}",
+  "tg.plate_unrecognized": "Номер: не распознан",
   "tg.zone": "Зона: {zone}",
   "tg.entry": "Въезд: {time}",
   "tg.exit": "Выезд: {time}",

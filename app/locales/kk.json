@@ -182,6 +182,7 @@
   "users.password_keep": "Құпиясөзді өзгертпеу үшін бос қалдырыңыз",
   "tg.header": "🅿️ Тұрақ аяқталды",
   "tg.plate": "Нөмір: {plate}",
+  "tg.plate_unrecognized": "Нөмір: танылмады",
   "tg.zone": "Аймақ: {zone}",
   "tg.entry": "Кіру: {time}",
   "tg.exit": "Шығу: {time}",

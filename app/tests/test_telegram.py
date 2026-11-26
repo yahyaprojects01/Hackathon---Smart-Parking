@@ -102,9 +102,15 @@ def test_record_text_all_elements(place):
 def test_record_text_demo_line_kazakh_and_unrecognized(place):
     sid = add_session(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
     text = tg.record_text(row(sid), "Зона А", "kk", "Asia/Almaty")
-    assert text.startswith("🅿️ Тұрақ аяқталды\nНөмір: Нөмір танылмады\nАймақ: Зона А\nКіру: 05.12.2026 14:00:00")
+    assert text.startswith("🅿️ Тұрақ аяқталды\nНөмір: танылмады\nАймақ: Зона А\nКіру: 05.12.2026 14:00:00")
     assert "Ұзақтығы: 1 сағ 20 мин 00 с" in text and "Ақылы уақыт: 1 сағ 05 мин 00 с" in text and "Төлеуге: 200 ₸" in text
     assert text.endswith("⚠️ Демо-режим: жеделдетілген уақыт ×60")
+
+
+def test_record_text_unrecognized_russian_has_no_repeated_word(place):
+    sid = add_session(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
+    text = tg.record_text(row(sid), "Зона А", "ru", "Asia/Almaty")
+    assert "\nНомер: не распознан\nЗона: Зона А\n" in text and text.count("Номер") == 1
 
 
 # --- отправка ---

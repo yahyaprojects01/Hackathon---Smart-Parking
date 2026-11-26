@@ -87,10 +87,9 @@ class Record:
 def record_text(row: ParkingSession, zone_name: str, lang: str, tz: str) -> str:
     """Текст записи — 7 строк п. 4.2 ТЗ и строка демо-режима при ускорении (I18N, раздел 15)."""
     t = partial(translate, lang)
-    plate = format_plate(row.plate) if row.plate else t("plate.unrecognized")
     lines = [
         t("tg.header"),
-        t("tg.plate", plate=plate),
+        t("tg.plate", plate=format_plate(row.plate)) if row.plate else t("tg.plate_unrecognized"),
         t("tg.zone", zone=zone_name),
         t("tg.entry", time=fmt_datetime(row.entry_at, tz)),
         t("tg.exit", time=fmt_datetime(row.exit_at, tz)),
