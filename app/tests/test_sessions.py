@@ -11,7 +11,7 @@ from core.config import data_dir
 from core.models import Camera, ParkingSession, Zone
 from worker.main import CameraTracking, Pipeline, assign_zones, load_zones
 from worker.sessions import SAVE_STATE_SEC, ZoneMachine, frame_path
-from worker.tracker import Track, VehicleTracker, ZoneChecker, iou
+from worker.tracker import Track, VehicleTracker, ZoneChecker, iou, match_tracks
 from worker.detector import Detection
 
 T0 = datetime(2026, 12, 5, 9, 0, 0)  # UTC; в Asia/Almaty — 14:00:00
@@ -230,6 +230,42 @@ def test_tracker_keeps_id_and_buffer():
     assert t.id in ids and t.detection.label == "car" and t.index == 0
     assert tr._bt.max_time_lost == 20  # 10 с при 2 кадрах/с
     assert det.bbox == BOX
+
+
+# Рамки детектора на демо-ролике, 2 кадра/с: Toyota KR642LU стоит вдали, затем подъезжает к камере
+# (рамка растёт втрое за 4 с), рядом — машины на заднем плане. Раньше трек пропадал с 304,0 по 308,0 с.
+TOYOTA = [(571, 0, 1081, 121)] * 6 + [
+    (525, 0, 1078, 124), (406, 0, 948, 136), (334, 0, 846, 152), (283, 0, 763, 168), (245, 0, 694, 180),
+    (225, 0, 653, 188), (225, 0, 641, 190), (225, 0, 638, 193), (226, 0, 622, 196), (231, 0, 583, 205),
+    (246, 0, 561, 220), (232, 0, 547, 249), (219, 3, 558, 294), (213, 15, 559, 334), (222, 29, 576, 362),
+    (221, 45, 578, 379), (223, 35, 583, 386), (222, 45, 582, 384), (223, 42, 574, 384), (223, 42, 585, 384)]
+BACKGROUND = {8: (1101, 0, 1279, 94), 9: (983, 0, 1278, 96), 10: (801, 0, 1277, 106), 11: (643, 0, 1238, 110),
+              12: (619, 0, 1100, 106), 13: (617, 0, 883, 111), 17: (931, 0, 1151, 102), 18: (627, 0, 1121, 109),
+              19: (464, 0, 858, 110), 24: (956, 0, 1277, 100), 25: (619, 0, 1143, 110)}
+
+
+def test_tracker_keeps_car_whose_box_grows_fast():
+    tr = VehicleTracker(fps=2)
+    ids = []
+    for k, box in enumerate(TOYOTA):
+        dets = [Detection(*box, 0.93, "car")]
+        if k in BACKGROUND:
+            dets.append(Detection(*BACKGROUND[k], 0.8, "car"))
+        car = [t for t in tr.update(dets) if t.index == 0]
+        assert len(car) == 1, f"кадр {k}: трек машины не выдан"
+        assert car[0].detection.bbox == box
+        ids.append(car[0].id)
+    assert len(set(ids)) == 1
+
+
+def test_match_tracks_pairs_each_box_once():
+    dets = [(0, 0, 100, 100), (200, 0, 300, 100), (600, 0, 700, 100)]
+    tracks = [(210, 0, 310, 100), (-40, 0, 60, 100), (0, 0, 120, 100)]
+    # рамка 0 ближе к треку 2 (IoU 0.83), чем к треку 1 (0.43); рамке 2 трека нет
+    assert match_tracks(dets, tracks) == [(0, 2), (1, 0)]
+    assert match_tracks(dets, [(0, 0, 100, 950)]) == [(0, 0)]  # IoU 0.105 ≥ 0.1
+    assert match_tracks(dets, [(0, 0, 100, 1100)]) == []  # IoU 0.091 < 0.1
+    assert match_tracks([], tracks) == [] and match_tracks(dets, []) == []
 
 
 def test_zone_checker_uses_bottom_center():

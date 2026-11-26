@@ -21,6 +21,7 @@ from worker.detector import Detection  # noqa: E402
 from worker.live_frame import zone_pixels  # noqa: E402
 
 LOST_TRACK_SEC = 10  # буфер потери трека (ARCHITECTURE 2.1, п. 4)
+MATCH_MIN_IOU = 0.1  # трек ↔ рамка детектора (ARCHITECTURE 2.1, п. 4)
 _ANCHOR = (sv.Position.BOTTOM_CENTER,)
 
 
@@ -44,21 +45,16 @@ class VehicleTracker:
             self._bt = sv.ByteTrack(frame_rate=fps, lost_track_buffer=LOST_TRACK_SEC * 30)
 
     def update(self, detections: list[Detection]) -> list[Track]:
-        if detections:
-            dets = sv.Detections(
-                xyxy=np.array([d.bbox for d in detections], dtype=np.float32),
-                confidence=np.array([d.score for d in detections], dtype=np.float32),
-                class_id=np.arange(len(detections)),  # номер рамки: по нему находим исходную детекцию
-            )
-        else:
-            dets = sv.Detections.empty()
+        """Активные треки кадра с их рамками детектора (ARCHITECTURE 2.1, п. 4).
+
+        Не update_with_detections: тот сверяет рамку с рамкой фильтра Калмана при IoU ≥ 0.5 и молча
+        не выдаёт трек машины, рамка которой быстро растёт (машина подъезжает к камере)."""
+        tensors = np.array([[*d.bbox, d.score] for d in detections], dtype=np.float32).reshape(-1, 5)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            tracked = self._bt.update_with_detections(dets)
-        return [
-            Track(int(tid), detections[int(i)], int(i))
-            for tid, i in zip(tracked.tracker_id, tracked.class_id if tracked.class_id is not None else [])
-        ]
+            stracks = self._bt.update_with_tensors(tensors)
+        pairs = match_tracks([d.bbox for d in detections], [tuple(s.tlbr) for s in stracks])
+        return [Track(int(stracks[j].external_track_id), detections[i], i) for i, j in pairs]
 
 
 class ZoneChecker:
@@ -83,6 +79,23 @@ class ZoneChecker:
             return []
         dets = sv.Detections(xyxy=np.array([t.bbox for t in tracks], dtype=np.float32))
         return [bool(v) for v in self._zone(polygon, width, height).trigger(dets)]
+
+
+def match_tracks(det_boxes: list, track_boxes: list) -> list[tuple[int, int]]:
+    """Пары (номер рамки детектора, номер трека) по убыванию IoU, каждая рамка и каждый трек — один раз,
+    IoU ≥ MATCH_MIN_IOU; в порядке рамок детектора. Каждый трек ByteTrack в этом кадре сопоставлен
+    ровно с одной рамкой, а его рамка после фильтра Калмана смещена к ней — поэтому порог низкий."""
+    scored = sorted(((iou(d, t), i, j) for i, d in enumerate(det_boxes) for j, t in enumerate(track_boxes)),
+                    reverse=True)
+    used_d, used_t, pairs = set(), set(), []
+    for v, i, j in scored:
+        if v < MATCH_MIN_IOU:
+            break
+        if i not in used_d and j not in used_t:
+            used_d.add(i)
+            used_t.add(j)
+            pairs.append((i, j))
+    return sorted(pairs)
 
 
 def iou(a, b) -> float:
