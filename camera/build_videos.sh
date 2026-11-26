@@ -17,14 +17,16 @@ B=/videos/build
 NORM="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2,fps=25,setsar=1,format=yuv420p"
 ENC="-an -c:v libx264 -preset veryfast -crf 21 -g 50 -movflags +faststart"
 IN_ZONE=80  # секунд в зоне у каждой машины: при time_scale = 60 — 80 мин, платно 65 мин → 200 ₸
+LEAD=12     # секунд первого кадра перед машиной: дольше буфера потери трека (10 с), иначе трекер
+            # отдаёт ID машины прошлого ролика, пропавшей на склейке, следующей машине (ARCHITECTURE 2.5)
 
 ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 
-# Машина ролика AGH: 5 с первого кадра (зона свободна), ролик до кадра TF, где машина в зоне,
+# Машина ролика AGH: LEAD с первого кадра (зона свободна), ролик до кадра TF, где машина в зоне,
 # затем этот кадр повторяется, пока машина не простоит в зоне IN_ZONE секунд (въезд — ENTRY).
 car() {  # car <выход> <ролик> <TF> <ENTRY>
   pad=$(awk -v t="$3" -v e="$4" -v z="$IN_ZONE" 'BEGIN { printf "%.2f", z - (t - e) }')
-  ff -i "$2" -vf "trim=end_frame=1,$NORM,tpad=stop_mode=clone:stop_duration=5" $ENC "$B/lead_$1.mp4"
+  ff -i "$2" -vf "trim=end_frame=1,$NORM,tpad=stop_mode=clone:stop_duration=$LEAD" $ENC "$B/lead_$1.mp4"
   ff -i "$2" -vf "trim=end=$3,setpts=PTS-STARTPTS,$NORM,tpad=stop_mode=clone:stop_duration=$pad" $ENC "$B/car_$1.mp4"
   printf "file 'lead_%s.mp4'\nfile 'car_%s.mp4'\n" "$1" "$1" >> "$B/demo.txt"
 }
