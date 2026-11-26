@@ -153,10 +153,6 @@ def test_kk_admin_pages_have_no_russian(client, kk_data):
         r = client.post(url, data=form)
         if found := russian_in(r.text):
             bad[f"POST {url}"] = found
-        if r.status_code == 303:  # после сохранения — страница с сообщением
-            page = client.get(r.headers["location"])
-            if found := russian_in(page.text):
-                bad[f"POST {url} → {r.headers['location']}"] = found
     assert not bad, bad
 
 
@@ -189,3 +185,58 @@ def test_detector_finds_russian():
     assert russian_in(f"<p>{ru['mon.active_now']}</p>") and not russian_in(f"<p>{kk['mon.active_now']}</p>")
     assert russian_in(f'<input placeholder="{ru["journal.filter_plate"]}">')
     assert not russian_in(f"<script>// {ru['mon.active_now']}</script>")
+
+
+def test_kk_success_messages_pages_and_fragments_have_no_russian(client, kk_data, monkeypatch):
+    """Состояния, которых нет в обходе выше: «Сохранено» после успешных форм, результат тестового
+    сообщения, страницы списков (больше 50 записей), фрагмент после «Отправить повторно»."""
+    from web import telegram_sender
+
+    with db.session() as s:
+        for k in range(60):
+            s.add(ParkingSession(zone_id=1, camera_id=1, plate=f"{k:03d}AAA02", plate_status="recognized",
+                                 status="closed", entry_at=T0 - timedelta(minutes=k), last_seen_at=T0,
+                                 exit_at=T0, duration_sec=60, paid_sec=0, amount=0, tariff_per_hour=100,
+                                 free_minutes=15, time_scale=1))
+            s.add(Recognition(camera_id=1, track_uid=f"run-x{k}", plate=f"{k:03d}AAA02", plate_status="recognized",
+                              plate_confidence=0.9, reads_count=3, vehicle_frame_path="frames/x.jpg",
+                              captured_at=T0 - timedelta(minutes=k)))
+        s.commit()
+    kk_login(client)
+    bad = {}
+
+    def check(label, r):
+        if found := russian_in(r.text):
+            bad[label] = found
+
+    posts = [
+        ("/admin/settings", {"tariff_per_hour": "100", "free_minutes": "15", "time_scale": "60",
+                             "enter_confirm_sec": "3", "exit_confirm_sec": "2", "process_fps": "2",
+                             "timezone": "Asia/Almaty"}),
+        ("/admin/channels", {"bot_token": "", "chat_id": "42", "language": "kk", "enabled": "1"}),
+        ("/admin/users", {"username": "newop", "full_name": "", "role": "operator", "password": "pass-newop-1"}),
+        ("/admin/users/2", {"full_name": "Op", "role": "operator", "password": ""}),
+        ("/admin/zones/1", {"name": "Gate", "capacity": "6", "polygon": "[[0,0],[1,0],[1,1]]"}),
+        ("/admin/cameras/1", {"name": "Demo cam", "enabled": "1", "source": ""}),
+        ("/sessions/1/plate", {"plate": "191AVO02"}),
+    ]
+    for url, form in posts:
+        r = client.post(url, data=form, follow_redirects=False)
+        assert r.status_code == 303, (url, r.status_code, russian_in(r.text))
+        page = client.get(r.headers["location"])
+        if "saved=1" in r.headers["location"]:
+            assert catalog("kk")["common.saved"] in page.text, url
+        check(f"{url} → {r.headers['location']}", page)
+
+    monkeypatch.setattr(telegram_sender, "send_text", lambda *a, **k: None)
+    page = client.post("/admin/channels/test")  # переход на страницу каналов с результатом
+    assert catalog("kk")["ch.test_ok"] in page.text
+    check("channels test ok", page)
+
+    for url in ("/journal", "/journal?page=2", "/recognitions", "/recognitions?page=2", "/cabinet", "/cabinet?page=2"):
+        r = client.get(url)
+        assert catalog("kk")["common.page"].split("{")[0] in r.text, url
+        check(url, r)
+    check("resend fragment", client.post("/sessions/2/resend", headers=HX))
+    check("resend page", client.post("/sessions/2/resend"))
+    assert not bad, bad
