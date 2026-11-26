@@ -106,6 +106,20 @@ def test_foreign_plate_recognized_only_with_high_confidence():
     assert (low.result().plate, low.result().status) == (None, "unrecognized")
 
 
+def test_leader_needs_twice_the_votes_of_runner_up():
+    """ARCHITECTURE 2.3, п. 6: замер 26.11.2026 — спорный мелкий номер (перевес 1,1–1,4) не принимается."""
+    close, clear = Votes(), Votes()
+    for v in (close, clear):
+        for _ in range(3):
+            v.add(R("703SA01", 0.86))
+    close.add(R("703BPA01", 0.95))
+    close.add(R("703BPA01", 0.95))  # 2.58 против 1.90
+    clear.add(R("703BPA01", 0.95))  # 2.58 против 0.95
+    assert (close.result().plate, close.result().status, close.result().leader) == (None, "unrecognized", "703SA01")
+    assert clear.result().plate == "703SA01"
+    assert close.result(min_reads=0).plate == "703SA01"  # одиночный кроп при измерении точности — без порога
+
+
 def test_single_crop_has_no_read_threshold():
     assert single_crop_result([R("191AVO02", 0.7), None]) == "191AVO02"
     assert single_crop_result([R("0007AA", 0.8), R("SA0007A", 0.6)]) is None  # вне шаблонов, < 0.9
@@ -140,22 +154,54 @@ def test_pick_fewest_reads_and_interval():
     assert p.pick(at(1.0), [t1, t2]).id == 1
 
 
-def test_track_without_plate_does_not_starve_others():
-    """Очередь — по числу чтений: дальняя машина без найденного номера не забирает каждое чтение
-    у машины с читаемым номером (камера без зон, много машин в кадре)."""
-    p = PlateTracks(1)
-    tracks = [track(1), track(2, (100, 100, 140, 130), 1), track(3, (900, 100, 940, 130), 2)]
+def run_queue(p, tracks, cycles, read_for):
+    """Цикл раз в 0,5 с, одно чтение за цикл; read_for(id) — результат чтения трека."""
     picked = []
-    for k in range(12):
+    for k in range(cycles):
         t = p.pick(at(k * 0.5), tracks)
         if t is None:
             continue
         picked.append(t.id)
-        pr = plate_read("191AVO02", "191AVO02") if t.id == 1 else None  # у дальних номер не найден
-        p.add_read(t.id, at(k * 0.5), IMG, t.bbox, pr, "Asia/Almaty")
-    assert picked.count(1) == 4 and len(picked) == 12  # каждый трек — по очереди
-    assert p.tracks[2].attempts == 4 and p.tracks[2].votes.count == 0
+        p.add_read(t.id, at(k * 0.5), IMG, t.bbox, read_for(t.id), "Asia/Almaty")
+    return picked
+
+
+def test_track_without_plate_does_not_starve_others():
+    """Трек с ненайденным номером не забирает чтения у машины с читаемым номером, а сам читается
+    в свободных циклах (камера без зон, много машин в кадре)."""
+    p = PlateTracks(1)
+    tracks = [track(1), track(2, (100, 100, 140, 130), 1), track(3, (900, 100, 940, 130), 2)]
+    picked = run_queue(p, tracks, 12, lambda tid: plate_read("191AVO02", "191AVO02") if tid == 1 else None)
+    # новые треки читаются по разу, дальше машина с номером — каждую секунду, пока номер не устоялся
+    assert picked == [1, 2, 3, 1, 2, 1, 3, 1, 2, 1, 3, 2]
+    assert p.tracks[2].votes.count == 0 and p.tracks[1].votes.settled()
     assert p.result(1).status == "recognized"
+
+
+def test_readable_plate_read_every_second_among_many_far_cars():
+    """ARCHITECTURE 2.3, п. 7: замер 26.11.2026 — 10–15 машин в кадре видеорегистратора. Дальние машины
+    с мусорными прочтениями (вне шаблонов, уверенность < 0.9) не отнимают чтения у ближней."""
+    p = PlateTracks(1)
+    far = [track(i, (100 * i, 100, 100 * i + 40, 130), i) for i in range(2, 12)]
+    near = track(1)
+    garbage = plate_read("1111", "HX1832", conf=0.4)
+    picked = run_queue(p, [near] + far, 30, lambda tid: plate_read("315MTA01") if tid == 1 else garbage)
+    # первый круг — каждый новый трек по разу, затем ближняя машина каждую секунду (при очереди
+    # по кругу — раз в 5,5 с), дальние — в свободных циклах; после 10 прочтений номер устоялся
+    assert picked == [1, *range(2, 12), 1, 2, 1, 3, 1, 4, 1, 5, 1, 6, 1, 7, 1, 8, 1, 9, 1, 10, 11]
+    assert p.result(1).plate == "315MTA01"
+
+
+def test_unusable_track_returns_to_first_group_after_usable_read():
+    p = PlateTracks(1)
+    t1, t2 = track(1), track(2, (100, 100, 200, 200), 1)
+    p.add_read(1, at(0), IMG, t1.bbox, None, "Asia/Almaty")  # номер не найден
+    p.add_read(2, at(0), IMG, t2.bbox, plate_read("191AVO02", "191AVO02"), "Asia/Almaty")
+    assert p.pick(at(1), [t1, t2]).id == 2
+    p.add_read(1, at(1.5), IMG, t1.bbox, plate_read("KMI77EV", "KMI77EV", conf=0.95), "Asia/Almaty")
+    assert p.tracks[1].last_usable  # номер вне шаблонов, но уверенность ≥ 0.9 — годное прочтение
+    p.add_read(2, at(1.5), IMG, t2.bbox, plate_read("191AVO02", "191AVO02"), "Asia/Almaty")
+    assert p.pick(at(2.5), [t1, t2]).id == 1  # снова в первой группе, у трека 1 меньше чтений
 
 
 def test_settled_track_read_every_10_seconds():
@@ -197,7 +243,7 @@ def test_record_created_when_track_finished(zone_ids):
     p = PlateTracks(cid)
     t = track(1)
     for k in range(4):
-        p.add_read(1, at(k), IMG, t.bbox, plate_read("191AVO02", "191AV002", area_w=60 + 10 * k), "Asia/Almaty")
+        p.add_read(1, at(k), IMG, t.bbox, plate_read("191AVO02", "191AVO02", area_w=60 + 10 * k), "Asia/Almaty")
         p.observe(at(k), [t])
         p.maintain(at(k))
     assert recognitions() == []  # трек жив, 60 с ещё не прошло
@@ -286,10 +332,10 @@ def test_session_votes_sum_over_relinked_tracks(zone_ids):
     run(m, p, 0, 11, {1: BOX}, reads={1: "KMI77EV"})
     assert sessions()[0].plate == "KMI77EV"
     run(m, p, 11, 14)  # трек пропал в зоне
-    run(m, p, 14, 20, {2: BOX}, reads={2: "056AF11"})  # новый трек привязан по IoU, его голоса — тоже стоянки
+    run(m, p, 14, 22, {2: BOX}, reads={2: "056AF11"})  # новый трек привязан по IoU, его голоса — тоже стоянки
     a = m.sessions[0]
     assert a.track_id == 2 and len(a.votes) == 2
-    # 12 прочтений 056AF11: 12 × 0.95 = 11.4 против 22 × 0.95 × 0.3 = 6.3 — лидер стоянки сменился
+    # 16 прочтений 056AF11: 16 × 0.95 = 15.2 против 22 × 0.95 × 0.3 = 6.3, перевес ≥ 2 — номер стоянки сменился
     assert sessions()[0].plate == "056AF11"
 
 

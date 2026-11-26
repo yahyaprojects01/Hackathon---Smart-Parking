@@ -3,7 +3,8 @@
 Чтение — один проход по треку: детектор номера на кропе машины и обе OCR-модели.
 Прочтение — результат одной OCR-модели. Голос прочтения — средняя уверенность по
 символам без `_`, ×1.0 для номера по шаблону РК и ×0.3 для остальных. Итог трека —
-текст с наибольшей суммой голосов, если за него не меньше 3 прочтений.
+текст с наибольшей суммой голосов, если за него не меньше 3 прочтений и голосов у него вдвое
+больше, чем у следующего текста.
 """
 
 import logging
@@ -30,6 +31,7 @@ PLATE_CONF = 0.4  # порог детектора номера
 CROP_MARGIN = 0.10  # запас кропа машины по краям
 INVALID_WEIGHT = 0.3  # множитель голоса прочтения вне шаблонов РК
 MIN_READS = 3  # прочтений за итоговый номер трека
+LEAD_RATIO = 2.0  # голосов у итогового номера — не меньше чем вдвое больше, чем у следующего текста
 HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
@@ -57,6 +59,11 @@ class Reading:
     @property
     def vote(self) -> float:
         return self.confidence * (1.0 if self.valid else INVALID_WEIGHT)
+
+
+def usable(r: Reading) -> bool:
+    """Годное прочтение: может дать статус «распознан» (ARCHITECTURE 2.3, п. 6, 7)."""
+    return r.valid or r.confidence >= HIGH_CONF
 
 
 def make_reading(raw: str, char_probs, pad_char: str = "_") -> Reading | None:
@@ -125,14 +132,19 @@ class Votes:
             return None
         return max(self.by_text.items(), key=lambda kv: (kv[1].votes, kv[1].count))
 
+    def runner_up_votes(self, leader: str) -> float:
+        return max((t.votes for text, t in self.by_text.items() if text != leader), default=0.0)
+
     def result(self, min_reads: int = MIN_READS) -> PlateResult:
-        """ARCHITECTURE 2.3, п. 6. min_reads = 0 — одиночный кроп при измерении точности (раздел 10)."""
+        """ARCHITECTURE 2.3, п. 6. min_reads = 0 — одиночный кроп при измерении точности (раздел 10):
+        без порогов числа прочтений и перевеса над следующим текстом."""
         lead = self.leader()
         if lead is None:
             return PlateResult(None, UNRECOGNIZED, None, 0, None)
         text, t = lead
         conf = t.mean_confidence
-        if t.count >= min_reads and (t.valid or conf >= HIGH_CONF):
+        clear = min_reads == 0 or t.votes >= LEAD_RATIO * self.runner_up_votes(text)
+        if t.count >= min_reads and clear and (t.valid or conf >= HIGH_CONF):
             return PlateResult(text, RECOGNIZED, conf, self.count, text)
         return PlateResult(None, UNRECOGNIZED, conf, self.count, text)
 
@@ -268,6 +280,7 @@ class TrackPlate:
     last_seen: datetime
     votes: Votes = field(default_factory=Votes)
     attempts: int = 0  # чтений (проходов детектора номера), в том числе без найденного номера
+    last_usable: bool = True  # последнее чтение дало годное прочтение (или чтений ещё не было)
     last_read_at: datetime | None = None
     best: dict[str, BestShot] = field(default_factory=dict)
     record_id: int | None = None
@@ -337,15 +350,18 @@ class PlateTracks:
     # --- бюджет чтения (ARCHITECTURE 2.3, п. 7) ---
 
     def pick(self, now: datetime, candidates: list[Track]) -> Track | None:
-        """Трек для чтения в этом цикле: с наименьшим числом чтений, не чаще раза в 1 с (устоялся — в 10 с).
-        Считаются чтения, а не прочтения: трек, у которого номер не находится (дальняя машина), иначе
-        оставался бы первым в очереди и забирал бы бюджет у машин с читаемым номером."""
+        """Трек для чтения в этом цикле, не чаще раза в 1 с (устоялся — в 10 с), ARCHITECTURE 2.3, п. 7.
+        Сначала треки без чтений и треки, чьё последнее чтение дало годное прочтение; трек, чьё последнее
+        чтение годного прочтения не дало (дальняя машина, нечитаемый номер), — только если таких нет.
+        Внутри группы — с наименьшим числом чтений: считаются чтения, а не прочтения, иначе трек с
+        ненайденным номером оставался бы первым в очереди."""
         best, best_key = None, None
         for t in candidates:
             tp = self.tracks.get(t.id)
             if tp is not None and not tp.due(now):
                 continue
-            key = (tp.attempts if tp else 0, tp.last_read_at if tp and tp.last_read_at else datetime.min, t.id)
+            key = (tp is not None and not tp.last_usable, tp.attempts if tp else 0,
+                   tp.last_read_at if tp and tp.last_read_at else datetime.min, t.id)
             if best_key is None or key < best_key:
                 best, best_key = t, key
         return best
@@ -356,6 +372,7 @@ class PlateTracks:
         tp.attempts += 1
         tp.last_read_at = now
         tp.last_seen = now
+        tp.last_usable = pr is not None and any(usable(r) for r in pr.readings)
         if pr is None or not pr.readings:
             return
         shot = None
