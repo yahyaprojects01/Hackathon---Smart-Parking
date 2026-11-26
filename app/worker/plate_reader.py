@@ -232,7 +232,10 @@ class PlateReader:
 # --- выбор трека для чтения ---
 
 def read_candidates(tracks: list[Track], zones, in_zone_ids: set[int], width: int, height: int) -> list[Track]:
-    """Треки в зоне и подъезжающие: нижний центр рамки не дальше 0,15 × ширины кадра от полигона."""
+    """Треки в зоне и подъезжающие: нижний центр рамки не дальше 0,15 × ширины кадра от полигона.
+    Камера без зон только распознаёт номера: читаются все треки (ARCHITECTURE 2.1, п. 6)."""
+    if not zones:
+        return list(tracks)
     limit = APPROACH_SHARE * width
     polys = [zone_pixels(z.polygon, width, height).astype(np.float32) for z in zones]
     out = []
@@ -264,6 +267,7 @@ class TrackPlate:
     first_seen: datetime
     last_seen: datetime
     votes: Votes = field(default_factory=Votes)
+    attempts: int = 0  # чтений (проходов детектора номера), в том числе без найденного номера
     last_read_at: datetime | None = None
     best: dict[str, BestShot] = field(default_factory=dict)
     record_id: int | None = None
@@ -301,12 +305,15 @@ class PlateTracks:
         self.camera_id = camera_id
         self.run_id = uuid.uuid4().hex[:8]
         self.tracks: dict[int, TrackPlate] = {}
+        self._uses: dict[int, int] = {}  # сколько раз ID трека начинал голоса (после закрытия стоянки — заново)
         self._next_flush: datetime | None = None
 
     def _get(self, tid: int, now: datetime) -> TrackPlate:
         tp = self.tracks.get(tid)
         if tp is None:
-            tp = self.tracks[tid] = TrackPlate(uid=f"{self.run_id}-{tid}", first_seen=now, last_seen=now)
+            n = self._uses[tid] = self._uses.get(tid, 0) + 1
+            uid = f"{self.run_id}-{tid}" if n == 1 else f"{self.run_id}-{tid}-{n}"
+            tp = self.tracks[tid] = TrackPlate(uid=uid, first_seen=now, last_seen=now)
         return tp
 
     def observe(self, now: datetime, tracks: list[Track]) -> None:
@@ -330,13 +337,15 @@ class PlateTracks:
     # --- бюджет чтения (ARCHITECTURE 2.3, п. 7) ---
 
     def pick(self, now: datetime, candidates: list[Track]) -> Track | None:
-        """Трек для чтения в этом цикле: с наименьшим числом прочтений, не чаще раза в 1 с (устоялся — в 10 с)."""
+        """Трек для чтения в этом цикле: с наименьшим числом чтений, не чаще раза в 1 с (устоялся — в 10 с).
+        Считаются чтения, а не прочтения: трек, у которого номер не находится (дальняя машина), иначе
+        оставался бы первым в очереди и забирал бы бюджет у машин с читаемым номером."""
         best, best_key = None, None
         for t in candidates:
             tp = self.tracks.get(t.id)
             if tp is not None and not tp.due(now):
                 continue
-            key = (tp.votes.count if tp else 0, tp.last_read_at if tp and tp.last_read_at else datetime.min, t.id)
+            key = (tp.attempts if tp else 0, tp.last_read_at if tp and tp.last_read_at else datetime.min, t.id)
             if best_key is None or key < best_key:
                 best, best_key = t, key
         return best
@@ -344,6 +353,7 @@ class PlateTracks:
     def add_read(self, tid: int, now: datetime, image: np.ndarray, vehicle_bbox, pr: PlateRead | None,
                  tz: str) -> None:
         tp = self._get(tid, now)
+        tp.attempts += 1
         tp.last_read_at = now
         tp.last_seen = now
         if pr is None or not pr.readings:
@@ -433,6 +443,13 @@ class PlateTracks:
         tp = self.tracks.pop(tid)
         if (tp.record_id is None and tp.votes.count) or (tp.record_id is not None and tp.dirty):
             self._safe_save(tp, now)
+
+    def release(self, votes: list, now: datetime) -> None:
+        """Стоянка закрыта: треки с этими голосами завершаются (ARCHITECTURE 2.2). Если трекер отдаст
+        тот же ID другой машине, её номер считается заново, а не наследует прочтения уехавшей."""
+        for tid, tp in list(self.tracks.items()):
+            if any(tp.votes is v for v in votes):
+                self._finish(tid, now)
 
     def finish_all(self, now: datetime) -> None:
         """Трекинг камеры сброшен: все треки завершены."""

@@ -177,7 +177,7 @@ class Pipeline:
         current = {z.id for zones in self.zones.values() for z in zones}
         for tracking in self.tracking.values():
             for zid in set(tracking.machines) - current:
-                tracking.machines.pop(zid).close_all(self.settings["timezone"])
+                tracking.machines.pop(zid).close_all(self.settings["timezone"], tracking.plates, utcnow())
         with session() as s:
             close_sessions_of_deleted_zones(s)
 

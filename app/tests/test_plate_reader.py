@@ -140,6 +140,24 @@ def test_pick_fewest_reads_and_interval():
     assert p.pick(at(1.0), [t1, t2]).id == 1
 
 
+def test_track_without_plate_does_not_starve_others():
+    """Очередь — по числу чтений: дальняя машина без найденного номера не забирает каждое чтение
+    у машины с читаемым номером (камера без зон, много машин в кадре)."""
+    p = PlateTracks(1)
+    tracks = [track(1), track(2, (100, 100, 140, 130), 1), track(3, (900, 100, 940, 130), 2)]
+    picked = []
+    for k in range(12):
+        t = p.pick(at(k * 0.5), tracks)
+        if t is None:
+            continue
+        picked.append(t.id)
+        pr = plate_read("191AVO02", "191AVO02") if t.id == 1 else None  # у дальних номер не найден
+        p.add_read(t.id, at(k * 0.5), IMG, t.bbox, pr, "Asia/Almaty")
+    assert picked.count(1) == 4 and len(picked) == 12  # каждый трек — по очереди
+    assert p.tracks[2].attempts == 4 and p.tracks[2].votes.count == 0
+    assert p.result(1).status == "recognized"
+
+
 def test_settled_track_read_every_10_seconds():
     p = PlateTracks(1)
     t = track(1)
@@ -158,6 +176,13 @@ def test_read_candidates_in_zone_and_approaching():
     far = track(2, (0, 0, 120, 200), 1)
     inside = track(3, (560, 300, 700, 500), 2)
     assert [t.id for t in read_candidates([near, far, inside], [z], {3}, 1280, 720)] == [1, 3]
+
+
+def test_camera_without_zones_reads_every_track():
+    """Камера без зон только распознаёт номера: кандидаты — все треки (ARCHITECTURE 2.1, п. 6)."""
+    tracks = [track(1, (300, 300, 450, 500)), track(2, (0, 0, 120, 200), 1)]
+    assert [t.id for t in read_candidates(tracks, (), set(), 1280, 720)] == [1, 2]
+    assert read_candidates([], (), set(), 1280, 720) == []
 
 
 def test_vehicle_crop_box_margin_clipped():
@@ -266,6 +291,25 @@ def test_session_votes_sum_over_relinked_tracks(zone_ids):
     assert a.track_id == 2 and len(a.votes) == 2
     # 12 прочтений 056AF11: 12 × 0.95 = 11.4 против 22 × 0.95 × 0.3 = 6.3 — лидер стоянки сменился
     assert sessions()[0].plate == "056AF11"
+
+
+def test_reused_track_id_after_close_starts_fresh_plate(zone_ids):
+    """Трекер отдал ID уехавшей машины новой машине на том же месте: её номер считается заново
+    (ARCHITECTURE 2.2), запись распознавания — новая, с номером захода в track_uid (ARCHITECTURE 2.4)."""
+    cid, zid = zone_ids
+    m, p = ZoneMachine(cid, zid), PlateTracks(cid)
+    run(m, p, 0, 15, {1: BOX}, reads={1: "191AVO02"})
+    run(m, p, 15, 36)  # машина пропала в зоне, через 20 с стоянка закрыта
+    first = sessions()[0]
+    assert (first.status, first.plate) == ("closed", "191AVO02") and 1 not in p.tracks
+    run(m, p, 36, 47, {1: BOX})  # другая машина, тот же ID трека, номер пока не прочитан
+    second = sessions()[1]
+    assert (second.status, second.plate, second.plate_status) == ("active", None, "unrecognized")
+    run(m, p, 47, 50, {1: BOX}, reads={1: "056AF11"})
+    assert sessions()[1].plate == "056AF11"
+    r1, r2 = recognitions()
+    assert (r1.plate, r1.track_uid) == ("191AVO02", f"{p.run_id}-1")
+    assert r2.track_uid == f"{p.run_id}-1-2" and second.recognition_id == r2.id
 
 
 def test_relink_by_plate_after_leaving_on_view(zone_ids):

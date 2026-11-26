@@ -206,7 +206,7 @@ class ZoneMachine:
         # 4. LOST → CLOSED
         for a in list(self.sessions):
             if a.lost_since is not None and _secs(now, a.lost_since) >= exit_sec:
-                self._close(a, tz)
+                self._close(a, tz, plates, now)
 
         # 5. номер стоянки: при смене итога — сразу в БД
         for a in self.sessions:
@@ -315,7 +315,7 @@ class ZoneMachine:
                     a.exit_dirty = False
             s.commit()
 
-    def _close(self, a: ActiveSession, tz: str) -> None:
+    def _close(self, a: ActiveSession, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
         a.refresh_plate()  # итог номера фиксируется окончательно
         with db_session() as s:
             row = s.get(ParkingSession, a.id)
@@ -329,11 +329,14 @@ class ZoneMachine:
                 close_row(s, row, a.last_seen_at)
                 s.commit()
         self.sessions.remove(a)
+        if plates is not None:
+            # трекер может отдать ID этих треков другой машине: её номер — заново (ARCHITECTURE 2.2)
+            plates.release(a.votes, now or a.last_seen_at)
 
-    def close_all(self, tz: str) -> None:
+    def close_all(self, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
         """Зону удалили: все её открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)."""
         for a in list(self.sessions):
-            self._close(a, tz)
+            self._close(a, tz, plates, now)
 
 
 def close_row(s, row: ParkingSession, exit_at: datetime) -> None:

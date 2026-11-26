@@ -76,7 +76,20 @@
 | COCO 2017 | Обучение RF-DETR (выполнено разработчиком модели) | Аннотации CC BY 4.0 |
 | Фото с Wikimedia Commons (категория «License plates of Kazakhstan») | Тестовая выборка точности OCR; в поставку не входит | CC BY-SA 2.0/3.0/4.0, CC BY 3.0, CC0, Public domain. Название, лицензия и ссылка на каждый файл хранятся у разработчика; автор указывается по странице файла, если фото показывается публично |
 | AGH Parking Database ([qoe.agh.edu.pl](https://qoe.agh.edu.pl/?p=50)) | Отладка конвейера и демо-ролик эмулятора камеры (с указанием источника в титрах); в поставку не входит | Бесплатно для исследовательского использования со ссылкой на источник |
-| Открытые видео YouTube с номерами РК (список — `hackathon-kit/testsets/kz_open_video/README.md`) | Демо-ролик и измерение точности; в поставку и в репозиторий не входят | CC BY 3.0 (лицензия Creative Commons YouTube); авторы указываются в титрах демо-ролика и в README |
+| Открытые видео YouTube с номерами РК (список ниже) | Демо-ролик и измерение точности; в поставку и в репозиторий не входят | CC BY 3.0 (лицензия Creative Commons YouTube); авторы указываются в титрах демо-ролика и ниже |
+
+Открытые видео YouTube (CC BY 3.0), ссылка — `https://youtu.be/<ID>`:
+
+| ID | Название | Автор (канал) | Использование |
+|---|---|---|---|
+| V_1ReuhW5pE | Astana Bus Tour and two traffic violations | GO FASTRELIABLE | Демо-ролик, измерение точности |
+| lL-ZPicNdqk | Как ездят в Астане [2] | Astana Doroga | Демо-ролик, измерение точности |
+| B3srhnEmVKY | 34 нарушения ПДД за 17 минут в Астане! | RoadWatch | Демо-ролик, измерение точности |
+| MbGFly5jPN4 | Парковка напротив Жумбактас | GO FASTRELIABLE | Измерение точности |
+| INuDdfls0Cc | Алматы.Автохамы обложили | igor0309 | Измерение точности |
+| tcOWKd57pBM | Алматы.Автобус А604HD рулит | igor0309 | Измерение точности |
+| jlGt8qSTZgI | Driving on Ablay Khan Ave in Almaty, Kazakhstan, Tsum | GO FASTRELIABLE | Измерение точности |
+| pkyd4sWBQu0 | Driving on Ablay Khan Ave in Almaty, Kazakhstan | GO FASTRELIABLE | Измерение точности |
 
 ## 6. Собственный код
 
