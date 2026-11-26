@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.sessions import SessionMiddleware
@@ -20,6 +20,7 @@ from web.templating import render
 log = logging.getLogger("web")
 
 SESSION_MAX_AGE = 12 * 3600  # 12 часов (ARCHITECTURE 7)
+LOGIN_REQUIRED_URL = "/login?required=1"
 # все маршруты приложения; матрица доступа (tests/test_access_matrix.py) сверяется с этим списком
 ROUTERS = [auth.router, pages.router, cameras.router, live.router, zones.router, recognitions.router,
            settings.router, channels.router, journal.router, cabinet.router, users.router]
@@ -54,12 +55,17 @@ def create_app(start_sender: bool = True) -> FastAPI:
     for router in ROUTERS:
         app.include_router(router)
 
+    # HTMX-запрос: перезагрузка всей страницы, а не страница входа или ошибки внутри фрагмента (ARCHITECTURE 6.1)
     @app.exception_handler(auth.LoginRequired)
     async def _login_required(request: Request, _exc):
-        return RedirectResponse("/login?required=1", status_code=303)
+        if request.headers.get("HX-Request"):
+            return Response(status_code=401, headers={"HX-Redirect": LOGIN_REQUIRED_URL})
+        return RedirectResponse(LOGIN_REQUIRED_URL, status_code=303)
 
     @app.exception_handler(auth.Forbidden)
     async def _forbidden(request: Request, _exc):
+        if request.headers.get("HX-Request"):
+            return Response(status_code=403, headers={"HX-Refresh": "true"})
         return render(request, "error.html", {"message": "login.forbidden"}, status_code=403)
 
     @app.exception_handler(RequestValidationError)

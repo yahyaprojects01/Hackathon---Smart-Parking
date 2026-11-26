@@ -121,3 +121,33 @@ def test_demo_banner(client):
         s.execute(text("UPDATE settings SET value='60' WHERE key='time_scale'"))
         s.commit()
     assert "Демо-режим: ускоренное время ×60" in client.get("/").text
+
+
+def test_htmx_without_login_reloads_whole_page(client, make_user):
+    """Вход истёк или пользователь заблокирован, пока открыт мониторинг: фрагмент не получает страницу входа,
+    а перезагружает всю страницу на вход (ARCHITECTURE 6.1)."""
+    hx = {"HX-Request": "true"}
+    for url in ("/monitoring/summary", "/monitoring/cameras/1/status", "/journal?plate=1", "/cabinet?from=2026-12-05"):
+        r = client.get(url, headers=hx, follow_redirects=False)
+        assert r.status_code == 401 and r.headers["HX-Redirect"] == "/login?required=1", url
+        assert r.text == "" and "location" not in r.headers
+    r = client.post("/sessions/1/resend", headers=hx, follow_redirects=False)
+    assert r.status_code == 401 and r.headers["HX-Redirect"] == "/login?required=1"
+    make_user("op", "pass-op-11", "operator")
+    login(client, "op", "pass-op-11")
+    assert client.get("/monitoring/summary", headers=hx).status_code == 200
+    with db.session() as s:
+        s.execute(text("UPDATE users SET is_active = 0 WHERE username = 'op'"))
+        s.commit()
+    r = client.get("/monitoring/summary", headers=hx, follow_redirects=False)
+    assert r.status_code == 401 and r.headers["HX-Redirect"] == "/login?required=1"
+
+
+def test_htmx_forbidden_reloads_whole_page(client, make_user):
+    """Роль сменили, пока страница открыта: 403 без вставки страницы ошибки, HX-Refresh показывает её целиком."""
+    make_user("rec", "pass-rec-11", "recipient")
+    login(client, "rec", "pass-rec-11")
+    r = client.get("/monitoring/summary", headers={"HX-Request": "true"})
+    assert r.status_code == 403 and r.headers["HX-Refresh"] == "true" and r.text == ""
+    page = client.get("/")
+    assert page.status_code == 403 and "Недостаточно прав для этой страницы" in page.text
