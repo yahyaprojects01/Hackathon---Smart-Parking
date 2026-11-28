@@ -13,7 +13,7 @@
 <nav class="navbar navbar-expand-xl navbar-dark bg-dark sp-navbar">
   <div class="container-fluid">
     <a class="navbar-brand d-flex align-items-center gap-2" href="{{ '/' if not user else ('/cabinet' if user.role == 'recipient' else '/') }}">
-      <span class="sp-logo">P</span><span>{{ t('app.title') }}</span>
+      <span class="sp-logo">U</span><span>{{ t('app.title') }}</span>
     </a>
     {% if user %}
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#spNav" aria-controls="spNav" aria-expanded="false">

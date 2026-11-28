@@ -1,6 +1,6 @@
 {
-  "app.title": "Smart Parking",
-  "app.subtitle": "Ақылы тұрақты бақылау",
+  "app.title": "Ulytau Vision",
+  "app.subtitle": "Аймақтарды бейнебақылау: ақылы тұрақ және тоқтауға тыйым",
   "common.save": "Сақтау",
   "common.cancel": "Болдырмау",
   "common.delete": "Жою",
@@ -190,7 +190,7 @@
   "tg.paid": "Ақылы уақыт: {paid}",
   "tg.amount": "Төлеуге: {amount} ₸",
   "tg.demo": "⚠️ Демо-режим: жеделдетілген уақыт ×{k}",
-  "tg.test": "✅ Smart Parking: сынақ хабарлама. Арна жұмыс істеп тұр.",
+  "tg.test": "✅ Ulytau Vision: сынақ хабарлама. Арна жұмыс істеп тұр.",
   "xlsx.sheet": "Журнал",
   "xlsx.header": "{from} — {to} кезеңіндегі ақылы тұрақ журналы",
   "xlsx.generated": "Жасалған уақыты: {time}",

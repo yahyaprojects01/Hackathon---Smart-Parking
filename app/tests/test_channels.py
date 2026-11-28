@@ -83,7 +83,7 @@ def test_test_message(client, monkeypatch):
     assert "Тестовое сообщение отправлено" not in client.get("/admin/channels").text
     (req,) = fake.requests
     assert str(req.url).endswith("/sendMessage")
-    assert fields(req) == {"chat_id": "42", "text": "✅ Smart Parking: сынақ хабарлама. Арна жұмыс істеп тұр."}
+    assert fields(req) == {"chat_id": "42", "text": "✅ Ulytau Vision: сынақ хабарлама. Арна жұмыс істеп тұр."}
 
 
 def test_test_message_failure_shown(client, monkeypatch):

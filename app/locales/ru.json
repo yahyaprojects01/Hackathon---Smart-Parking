@@ -1,6 +1,6 @@
 {
-  "app.title": "Smart Parking",
-  "app.subtitle": "Контроль платной парковки",
+  "app.title": "Ulytau Vision",
+  "app.subtitle": "Видеоконтроль зон: платная парковка и запрет остановки",
   "common.save": "Сохранить",
   "common.cancel": "Отмена",
   "common.delete": "Удалить",
@@ -190,7 +190,7 @@
   "tg.paid": "Платное время: {paid}",
   "tg.amount": "К оплате: {amount} ₸",
   "tg.demo": "⚠️ Демо-режим: ускоренное время ×{k}",
-  "tg.test": "✅ Smart Parking: тестовое сообщение. Канал работает.",
+  "tg.test": "✅ Ulytau Vision: тестовое сообщение. Канал работает.",
   "xlsx.sheet": "Журнал",
   "xlsx.header": "Журнал платной парковки за период {from} — {to}",
   "xlsx.generated": "Сформировано: {time}",

@@ -513,7 +513,7 @@
 ## 9. Структура репозитория
 
 ```
-smart-parking/
+ulytau-vision/
 ├─ docker-compose.yml         web, worker; camera и cloudflared в профиле demo
 ├─ camera/                   эмулятор камеры (раздел 2.5): mediamtx.yml — конфиг, build_videos.sh — сборка демо-роликов
 ├─ .env.example

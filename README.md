@@ -1,8 +1,8 @@
-# Smart Parking
+# Ulytau Vision
 
-Интеллектуальная система контроля зоны платной парковки на основе ИИ. Камера видеонаблюдения → обнаружение автомобилей и распознавание госномеров РК → фиксация въезда и выезда из зоны → автоматический расчёт оплаты → запись в личном кабинете и отправка в Telegram.
+Система видеоконтроля зон на основе ИИ. Камера видеонаблюдения → обнаружение автомобилей и распознавание госномеров РК → фиксация появления и ухода машины из зоны → правило зоны. В зоне платной парковки: автоматический расчёт оплаты, запись в личном кабинете и отправка в Telegram. Второй тип зоны — запрет остановки (жёлтая линия, разметка 1.4): выявление нарушения, карточка и оповещение — в разработке до защиты.
 
-Решение кейса 2 хакатона Ulytau Hub для ГУ «Управление цифровых технологий области Ұлытау».
+Решение хакатона Ulytau AI (Ulytau Hub) для ГУ «Управление цифровых технологий области Ұлытау».
 
 **Демо:** видео работы системы — [youtu.be/M6pWIfEbyf0](https://youtu.be/M6pWIfEbyf0); [скриншоты](#скриншоты) — ниже. На защите система открывается жюри по публичной ссылке.
 
@@ -70,8 +70,8 @@ GPU не требуется: модели оптимизированы под п
 
 ```bash
 git lfs install      # веса моделей хранятся через Git LFS
-git clone https://github.com/yahyaprojects01/Hackathon---Smart-Parking.git smart-parking
-cd smart-parking
+git clone https://github.com/yahyaprojects01/Ulytau-Vision.git ulytau-vision
+cd ulytau-vision
 cp .env.example .env
 nano .env            # задать SECRET_KEY, ADMIN_USERNAME, ADMIN_PASSWORD, WEB_BIND=0.0.0.0
 docker compose up -d --build
@@ -88,10 +88,10 @@ docker compose up -d --build
 ```bash
 # на компьютере с интернетом, в папке проекта
 docker compose build
-docker save smart-parking:latest | gzip > smart-parking-image.tar.gz
+docker save ulytau-vision:latest | gzip > ulytau-vision-image.tar.gz
 
-# перенести на сервер папку проекта и файл smart-parking-image.tar.gz, затем на сервере:
-gunzip -c smart-parking-image.tar.gz | docker load
+# перенести на сервер папку проекта и файл ulytau-vision-image.tar.gz, затем на сервере:
+gunzip -c ulytau-vision-image.tar.gz | docker load
 cp .env.example .env
 nano .env
 docker compose up -d     # без --build: используется загруженный образ
@@ -219,6 +219,6 @@ docs/                  стек, архитектура, лицензии, ск�
 
 ## Автор
 
-Секен Яхия — участник Ulytau AI Hackathon, кейс 2 «Smart Parking».
+Секен Яхия — участник Ulytau AI Hackathon.
 
 Telegram: [@YahyaWork](https://t.me/YahyaWork) · Почта: [yahyaprojects01@gmail.com](mailto:yahyaprojects01@gmail.com) · GitHub: [yahyaprojects01](https://github.com/yahyaprojects01)
