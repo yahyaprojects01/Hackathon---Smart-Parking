@@ -1,6 +1,7 @@
 """Подключение SQLite (WAL), создание схемы, настройки по умолчанию (ARCHITECTURE 4)."""
 
 import logging
+import sqlite3
 import time
 
 from sqlalchemy import create_engine, event, select
@@ -100,11 +101,12 @@ def _migrate(eng: Engine) -> None:
         level = con.isolation_level
         con.isolation_level = None  # транзакцией управляем сами: DDL внутри BEGIN IMMEDIATE
         cur = con.cursor()
-        # пересоздание zones удаляет таблицу, на которую ссылаются визиты: проверка ключей — в конце, вручную;
-        # PRAGMA foreign_keys внутри транзакции не действует, поэтому до BEGIN
-        cur.execute("PRAGMA foreign_keys=OFF")
-        cur.execute("BEGIN IMMEDIATE")
         try:
+            # пересоздание zones удаляет таблицу, на которую ссылаются визиты: проверка ключей — в конце, вручную;
+            # PRAGMA foreign_keys внутри транзакции не действует, поэтому до BEGIN. Обе команды — внутри try:
+            # если BEGIN не дождался блокировки, подключение всё равно вернётся в пул с проверкой ключей
+            cur.execute("PRAGMA foreign_keys=OFF")
+            cur.execute("BEGIN IMMEDIATE")
             tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
             # визиты в зону назывались parking_sessions; ссылка из deliveries переименовывается вместе с таблицей
             if "parking_sessions" in tables and "zone_visits" not in tables:
@@ -138,7 +140,8 @@ def _migrate(eng: Engine) -> None:
                 raise RuntimeError(f"init_db: foreign key check failed: {broken[:5]}")
             cur.execute("COMMIT")
         except Exception:
-            cur.execute("ROLLBACK")
+            if con.in_transaction:
+                cur.execute("ROLLBACK")
             raise
         finally:
             cur.execute("PRAGMA foreign_keys=ON")
@@ -159,9 +162,10 @@ def init_db() -> None:
                     s.execute(sqlite_insert(Setting).values(key=key, value=value).on_conflict_do_nothing())
                 s.commit()
             return
-        except OperationalError as e:
-            # второй сервис мог создавать те же таблицы в этот момент
-            log.warning("init_db: попытка %d не удалась: %s", attempt + 1, e.orig)
+        except (OperationalError, sqlite3.OperationalError) as e:
+            # второй сервис мог переносить БД или создавать те же таблицы в этот момент;
+            # перенос идёт через подключение sqlite3 напрямую, его ошибка — sqlite3.OperationalError
+            log.warning("init_db: попытка %d не удалась: %s", attempt + 1, getattr(e, "orig", e))
             time.sleep(1)
     raise RuntimeError("Не удалось инициализировать БД")
 

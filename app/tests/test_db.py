@@ -113,3 +113,52 @@ def test_old_database_is_migrated_without_data_loss():
     with db.engine().connect() as c:
         assert c.execute(text("PRAGMA foreign_key_check")).fetchall() == []
         assert c.execute(text("PRAGMA foreign_keys")).scalar() == 1  # перенос вернул проверку ключей
+
+
+def test_migrate_restores_connection_when_database_is_locked():
+    """BEGIN не дождался блокировки (второй сервис переносит БД): подключение возвращается в пул
+    с проверкой внешних ключей и прежним режимом транзакций."""
+    import sqlite3
+
+    import pytest
+
+    from core.config import db_path
+
+    raw = db.engine().raw_connection()
+    con = raw.driver_connection
+    con.execute("PRAGMA busy_timeout=0")  # не ждать 10 с
+    level = con.isolation_level
+
+    class OneConnection:  # _migrate получает именно это подключение
+        def raw_connection(self):
+            return raw
+
+    holder = sqlite3.connect(db_path(), isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(sqlite3.OperationalError):
+            db._migrate(OneConnection())
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    assert con.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    assert con.isolation_level == level and not con.in_transaction
+    con.execute("PRAGMA busy_timeout=10000")
+
+
+def test_init_db_retries_when_migration_hits_locked_database(monkeypatch):
+    import sqlite3
+
+    calls = []
+    real = db._migrate
+
+    def flaky(eng):
+        calls.append(1)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        real(eng)
+
+    monkeypatch.setattr(db, "_migrate", flaky)
+    monkeypatch.setattr(db.time, "sleep", lambda _s: None)
+    db.init_db()
+    assert len(calls) == 2
