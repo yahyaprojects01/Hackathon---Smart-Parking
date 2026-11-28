@@ -9,7 +9,7 @@ import pytest
 
 from conftest import login
 from core import db
-from core.models import Camera, ParkingSession, Zone, utcnow
+from core.models import Camera, ZoneVisit, Zone, utcnow
 from web.routes.zones import parse_capacity, parse_polygon
 from worker.live_frame import ZONE_COLOR, draw_detections, draw_zones, zone_pixels
 from worker.main import ZONES_RELOAD_SEC, Pipeline, ZoneConfig, load_zones
@@ -202,7 +202,7 @@ def test_load_zones_counts_free_places():
     _db_zone(cid, enabled=False)
     with db.session() as s:
         for status in ("active", "active", "closed"):
-            s.add(ParkingSession(zone_id=zid, camera_id=cid, status=status, entry_at=utcnow()))
+            s.add(ZoneVisit(zone_id=zid, camera_id=cid, status=status, entry_at=utcnow()))
         s.commit()
     with db.session() as s:
         zones = load_zones(s)
@@ -216,7 +216,7 @@ def test_load_zones_free_never_negative():
     cid = _camera()
     zid = _db_zone(cid, capacity=1)
     with db.session() as s:
-        s.add_all([ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=utcnow()) for _ in range(3)])
+        s.add_all([ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=utcnow()) for _ in range(3)])
         s.commit()
     with db.session() as s:
         assert load_zones(s)[cid][0].free == 0

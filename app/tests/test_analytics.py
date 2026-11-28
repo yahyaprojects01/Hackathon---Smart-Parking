@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 
 from core import analytics, db
-from core.models import ParkingSession, Zone
+from core.models import ZoneVisit, Zone
 from conftest import login
 from test_journal import HX, T0, add_session, place  # noqa: F401 (фикстура)
 
@@ -14,7 +14,7 @@ TZ = "Asia/Almaty"  # UTC+5; T0 = 05.12.2026 14:00 по Алматы
 
 def close(sid: int, exit_at: datetime, amount: int = 0):
     with db.session() as s:
-        row = s.get(ParkingSession, sid)
+        row = s.get(ZoneVisit, sid)
         row.status, row.exit_at, row.amount = "closed", exit_at, amount
         s.commit()
 

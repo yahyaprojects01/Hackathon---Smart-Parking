@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy import case, func, select
 
 from core.db import get_settings, session
-from core.models import ParkingSession, User
+from core.models import ZoneVisit, User
 from web.auth import require
 from web.pagination import page_number, paginate
 from web.routes.journal import Filters, ordered, zone_names
@@ -22,7 +22,7 @@ def cabinet(request: Request, page: str | None = None, user: User = Depends(requ
     filters = Filters.parse(None, params.get("from"), params.get("to"))  # в кабинете только период
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = filters.apply(select(ParkingSession).where(ParkingSession.status == "closed"), tz)
+        query = filters.apply(select(ZoneVisit).where(ZoneVisit.status == "closed"), tz)
         result = paginate(s, ordered(query), page_number(page))
         totals = query.order_by(None).subquery()
         amount, count, free = s.execute(select(

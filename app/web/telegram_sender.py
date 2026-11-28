@@ -20,7 +20,7 @@ from sqlalchemy import select, update
 from core.config import data_dir, mask_secrets
 from core.db import get_settings, session
 from core.i18n import translate
-from core.models import Delivery, ParkingSession, Zone, utcnow
+from core.models import Delivery, ZoneVisit, Zone, utcnow
 from core.plates import format_plate
 from core.timeutil import fmt_datetime, fmt_duration
 
@@ -84,7 +84,7 @@ class Record:
     exit_frame: Path | None
 
 
-def record_text(row: ParkingSession, zone_name: str, lang: str, tz: str) -> str:
+def record_text(row: ZoneVisit, zone_name: str, lang: str, tz: str) -> str:
     """Текст записи — 7 строк п. 4.2 ТЗ и строка демо-режима при ускорении (I18N, раздел 15)."""
     t = partial(translate, lang)
     lines = [
@@ -153,15 +153,15 @@ def run_once(client: httpx.Client, clock: Callable[[], datetime] = utcnow) -> in
         ))
         jobs = []
         for d in due:
-            row = s.get(ParkingSession, d.session_id)
+            row = s.get(ZoneVisit, d.visit_id)
             zone = s.get(Zone, row.zone_id) if row else None
             record = None
             if row is not None:
                 record = Record(record_text(row, zone.name if zone else "", lang, tz),
                                 _frame(row.entry_frame_path), _frame(row.exit_frame_path))
-            jobs.append((d.id, d.session_id, d.status, d.attempts, d.next_attempt_at, record))
+            jobs.append((d.id, d.visit_id, d.status, d.attempts, d.next_attempt_at, record))
 
-    for delivery_id, session_id, status, attempts, next_at, record in jobs:
+    for delivery_id, visit_id, status, attempts, next_at, record in jobs:
         error = None
         try:
             if not token or not chat_id:
@@ -189,9 +189,9 @@ def run_once(client: httpx.Client, clock: Callable[[], datetime] = utcnow) -> in
             ).rowcount
             s.commit()
         if error is None:
-            log.info("delivery %d (session %d) sent", delivery_id, session_id)
+            log.info("delivery %d (visit %d) sent", delivery_id, visit_id)
         else:
-            log.warning("delivery %d (session %d) attempt %d failed: %s", delivery_id, session_id, attempts + 1, error)
+            log.warning("delivery %d (visit %d) attempt %d failed: %s", delivery_id, visit_id, attempts + 1, error)
         if not changed:
             log.info("delivery %d requeued during the attempt, result not stored", delivery_id)
     return len(jobs)

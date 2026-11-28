@@ -11,7 +11,7 @@ import pytest
 
 from core import db
 from core.config import MaskRtspFilter, data_dir
-from core.models import Delivery, ParkingSession, Setting
+from core.models import Delivery, ZoneVisit, Setting
 from conftest import login
 from test_journal import HX, T0, add_delivery, add_session, place  # noqa: F401 (фикстура)
 from web import telegram_sender as tg
@@ -64,30 +64,30 @@ def fields(request: httpx.Request) -> dict:
     return out
 
 
-def write_frames(session_id: int, which=("entry", "exit")) -> None:
+def write_frames(visit_id: int, which=("entry", "exit")) -> None:
     with db.session() as s:
-        row = s.get(ParkingSession, session_id)
+        row = s.get(ZoneVisit, visit_id)
     for kind in which:
         path = data_dir() / getattr(row, f"{kind}_frame_path")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"\xff\xd8" + kind.encode())
 
 
-def delivery(session_id: int) -> Delivery:
+def delivery(visit_id: int) -> Delivery:
     with db.session() as s:
-        return s.query(Delivery).filter_by(session_id=session_id).one()
+        return s.query(Delivery).filter_by(visit_id=visit_id).one()
 
 
-def queue(session_id: int, at=NOW, status="pending", attempts=0) -> None:
+def queue(visit_id: int, at=NOW, status="pending", attempts=0) -> None:
     with db.session() as s:
-        s.add(Delivery(session_id=session_id, channel="telegram", status=status, attempts=attempts,
+        s.add(Delivery(visit_id=visit_id, channel="telegram", status=status, attempts=attempts,
                        next_attempt_at=at, created_at=at))
         s.commit()
 
 
-def row(session_id: int) -> ParkingSession:
+def row(visit_id: int) -> ZoneVisit:
     with db.session() as s:
-        return s.get(ParkingSession, session_id)
+        return s.get(ZoneVisit, visit_id)
 
 
 # --- текст записи (п. 4.2 ТЗ: 8 элементов вместе с кадрами) ---
@@ -230,7 +230,7 @@ def test_requeue_during_attempt_keeps_queue(place, enabled):
 
     def requeue(_request):
         with db.session() as s:
-            d = s.query(Delivery).filter_by(session_id=sid).one()
+            d = s.query(Delivery).filter_by(visit_id=sid).one()
             d.status, d.attempts, d.next_attempt_at = "pending", 0, NOW + timedelta(seconds=1)
             s.commit()
 
@@ -252,12 +252,12 @@ def test_token_masks():
 def test_card_delivery_history(client, place):
     pending = add_session(place)
     with db.session() as s:
-        s.add(Delivery(session_id=pending, channel="telegram", status="failed", attempts=6,
+        s.add(Delivery(visit_id=pending, channel="telegram", status="failed", attempts=6,
                        last_error="Unauthorized", next_attempt_at=T0 + timedelta(hours=3), created_at=T0))
         s.commit()
     sent = add_session(place)
     with db.session() as s:
-        s.add(Delivery(session_id=sent, channel="telegram", status="sent", attempts=0, last_error="Unauthorized",
+        s.add(Delivery(visit_id=sent, channel="telegram", status="sent", attempts=0, last_error="Unauthorized",
                        sent_at=T0 + timedelta(hours=2), created_at=T0))
         s.commit()
     none = add_session(place)

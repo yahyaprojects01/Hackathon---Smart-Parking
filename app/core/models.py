@@ -76,8 +76,8 @@ class Recognition(Base):
     captured_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
 
 
-class ParkingSession(Base):
-    __tablename__ = "parking_sessions"
+class ZoneVisit(Base):
+    __tablename__ = "zone_visits"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     zone_id: Mapped[int] = mapped_column(ForeignKey("zones.id"), nullable=False)
     camera_id: Mapped[int] = mapped_column(ForeignKey("cameras.id"), nullable=False)
@@ -110,7 +110,7 @@ class ParkingSession(Base):
 class Delivery(Base):
     __tablename__ = "deliveries"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    session_id: Mapped[int] = mapped_column(ForeignKey("parking_sessions.id"), nullable=False, index=True)
+    visit_id: Mapped[int] = mapped_column(ForeignKey("zone_visits.id"), nullable=False, index=True)
     channel: Mapped[str] = mapped_column(String, default="telegram", nullable=False)
     status: Mapped[str] = mapped_column(String, default="pending", nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

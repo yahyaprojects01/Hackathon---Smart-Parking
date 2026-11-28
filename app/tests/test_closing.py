@@ -5,7 +5,7 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from core import db
-from core.models import Delivery, ParkingSession, Setting, Zone
+from core.models import Delivery, ZoneVisit, Setting, Zone
 from core.tariff import calculate
 from worker.main import Pipeline
 from test_sessions import BOX, at, machine, rows, run, zone_ids  # noqa: F401 (фикстуры)
@@ -23,7 +23,7 @@ def deliveries() -> list[Delivery]:
         return list(s.scalars(select(Delivery).order_by(Delivery.id)))
 
 
-def park(machine, start: float, stay: float, track: int = 1) -> ParkingSession:
+def park(machine, start: float, stay: float, track: int = 1) -> ZoneVisit:
     """Машина в зоне с start по start + stay, затем уехала на виду; стоянка закрывается."""
     run(machine, start, start + stay, {track: BOX})
     run(machine, start + stay, start + stay + 21, outside={track})
@@ -69,7 +69,7 @@ def test_delivery_only_when_telegram_enabled(machine):
     set_settings(telegram_enabled=True)
     r = park(machine, 100, 60, track=2)
     (d,) = deliveries()
-    assert (d.session_id, d.channel, d.status, d.attempts) == (r.id, "telegram", "pending", 0)
+    assert (d.visit_id, d.channel, d.status, d.attempts) == (r.id, "telegram", "pending", 0)
     assert d.next_attempt_at is not None and d.sent_at is None
 
 
@@ -77,13 +77,13 @@ def test_session_of_deleted_zone_is_charged(zone_ids):
     cid, zid = zone_ids
     set_settings(telegram_enabled=True)
     with db.session() as s:
-        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(3600)))
+        s.add(ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(3600)))
         s.get(Zone, zid).enabled = False
         s.commit()
     Pipeline(lambda frame: []).reload_zones()
     (r,) = rows()
     assert (r.status, r.duration_sec, r.paid_sec, r.amount, r.tariff_per_hour) == ("closed", 3600, 2700, 100, 100)
-    assert [d.session_id for d in deliveries()] == [r.id]
+    assert [d.visit_id for d in deliveries()] == [r.id]
 
 
 def test_charge_uses_whole_seconds(machine):

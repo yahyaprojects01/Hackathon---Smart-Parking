@@ -4,18 +4,18 @@ from datetime import timedelta
 
 from core import db
 from core.config import data_dir
-from core.models import Delivery, ParkingSession, User
+from core.models import Delivery, ZoneVisit, User
 from conftest import login
 from test_journal import T0, add_delivery, add_session, place  # noqa: F401 (фикстура)
 
 
-def row(session_id: int) -> ParkingSession:
+def row(visit_id: int) -> ZoneVisit:
     with db.session() as s:
-        return s.get(ParkingSession, session_id)
+        return s.get(ZoneVisit, visit_id)
 
 
-def write_frames(session_id: int) -> None:
-    r = row(session_id)
+def write_frames(visit_id: int) -> None:
+    r = row(visit_id)
     for rel in (r.entry_frame_path, r.exit_frame_path):
         path = data_dir() / rel
         path.parent.mkdir(parents=True, exist_ok=True)

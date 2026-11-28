@@ -12,7 +12,7 @@ from fastapi.routing import APIRoute
 
 from core import db
 from core.config import data_dir
-from core.models import Camera, ParkingSession, Recognition, Zone
+from core.models import Camera, ZoneVisit, Recognition, Zone
 from conftest import login
 
 ALL = {"admin", "operator", "recipient"}
@@ -34,10 +34,10 @@ MATRIX = [
     ("GET", "/journal", "/journal", None, None, STAFF),
     ("GET", "/journal", "/journal?plate=191", None, HX, STAFF),
     ("GET", "/journal/export.xlsx", "/journal/export.xlsx", None, None, STAFF),
-    ("GET", "/sessions/{session_id}", "/sessions/1", None, None, ALL),
-    ("POST", "/sessions/{session_id}/plate", "/sessions/1/plate", {"plate": "777AAA02"}, None, STAFF),
-    ("POST", "/sessions/{session_id}/resend", "/sessions/1/resend", {}, HX, STAFF),
-    ("POST", "/sessions/{session_id}/resend", "/sessions/1/resend", {}, None, STAFF),
+    ("GET", "/sessions/{visit_id}", "/sessions/1", None, None, ALL),
+    ("POST", "/sessions/{visit_id}/plate", "/sessions/1/plate", {"plate": "777AAA02"}, None, STAFF),
+    ("POST", "/sessions/{visit_id}/resend", "/sessions/1/resend", {}, HX, STAFF),
+    ("POST", "/sessions/{visit_id}/resend", "/sessions/1/resend", {}, None, STAFF),
     ("GET", "/recognitions", "/recognitions", None, None, STAFF),
     ("GET", "/cabinet", "/cabinet", None, None, CAB),
     ("GET", "/cabinet", "/cabinet?from=2026-12-05", None, HX, CAB),
@@ -87,7 +87,7 @@ def data(client, make_user):
         zone = Zone(camera_id=cam.id, name="Зона А", polygon=[[0, 0], [1, 0], [1, 1]], capacity=5)
         s.add(zone)
         s.flush()
-        s.add(ParkingSession(zone_id=zone.id, camera_id=cam.id, plate="191AVO02", plate_status="recognized",
+        s.add(ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate="191AVO02", plate_status="recognized",
                              status="closed", entry_at=t0, last_seen_at=t0, exit_at=t0, duration_sec=60,
                              paid_sec=0, amount=0, tariff_per_hour=100, free_minutes=15, time_scale=1,
                              entry_frame_path=S_ENTRY, exit_frame_path=S_EXIT))

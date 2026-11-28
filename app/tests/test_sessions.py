@@ -8,7 +8,7 @@ import pytest
 
 from core import db
 from core.config import data_dir
-from core.models import Camera, ParkingSession, Zone
+from core.models import Camera, ZoneVisit, Zone
 from worker.main import CameraTracking, Pipeline, assign_zones, load_zones
 from worker.sessions import SAVE_STATE_SEC, ZoneMachine, frame_path
 from worker.tracker import Track, VehicleTracker, ZoneChecker, iou, match_tracks
@@ -53,7 +53,7 @@ def run(m: ZoneMachine, start: float, end: float, inside=None, outside=(), setti
 
 def rows():
     with db.session() as s:
-        return list(s.query(ParkingSession).order_by(ParkingSession.id))
+        return list(s.query(ZoneVisit).order_by(ZoneVisit.id))
 
 
 # --- сценарии плана (этап 5) ---
@@ -377,7 +377,7 @@ def test_zone_deleted_while_car_parked_closes_session(zone_ids):
 def test_zone_deleted_while_worker_stopped_closes_session(zone_ids):
     cid, zid = zone_ids
     with db.session() as s:
-        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40),
+        s.add(ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40),
                              exit_frame_path="frames/2026/12/05/s000001_exit.jpg"))
         s.commit()
     _set_zone_enabled(zid, False)
@@ -389,7 +389,7 @@ def test_zone_deleted_while_worker_stopped_closes_session(zone_ids):
 def test_active_session_of_enabled_zone_is_kept_on_reload(zone_ids):
     cid, zid = zone_ids
     with db.session() as s:
-        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40)))
+        s.add(ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40)))
         s.commit()
     Pipeline(lambda frame: []).reload_zones()
     assert rows()[0].status == "active"

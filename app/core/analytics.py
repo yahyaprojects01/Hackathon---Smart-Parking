@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import func, or_, select
 
-from core.models import ParkingSession, Zone
+from core.models import ZoneVisit, Zone
 from core.timeutil import local_day_start_utc, to_local, zone
 
 RECENT_EVENTS = 10
@@ -26,31 +26,31 @@ class ZoneFree:
 class Event:
     kind: str  # entry | exit
     at: datetime
-    row: ParkingSession
+    row: ZoneVisit
 
 
 def free_places(s) -> list[ZoneFree]:
     """Включённые зоны: свободно = capacity − активные стоянки зоны, не меньше 0 (как N/M на живом кадре)."""
     active = dict(s.execute(
-        select(ParkingSession.zone_id, func.count())
-        .where(ParkingSession.status == "active")
-        .group_by(ParkingSession.zone_id)
+        select(ZoneVisit.zone_id, func.count())
+        .where(ZoneVisit.status == "active")
+        .group_by(ZoneVisit.zone_id)
     ).all())
     return [ZoneFree(z.id, z.name, max(0, z.capacity - active.get(z.id, 0)), z.capacity)
             for z in s.scalars(select(Zone).where(Zone.enabled.is_(True)).order_by(Zone.id))]
 
 
-def active_sessions(s) -> list[ParkingSession]:
-    return list(s.scalars(select(ParkingSession).where(ParkingSession.status == "active")
-                          .order_by(ParkingSession.entry_at.desc(), ParkingSession.id.desc())))
+def active_sessions(s) -> list[ZoneVisit]:
+    return list(s.scalars(select(ZoneVisit).where(ZoneVisit.status == "active")
+                          .order_by(ZoneVisit.entry_at.desc(), ZoneVisit.id.desc())))
 
 
 def recent_events(s, limit: int = RECENT_EVENTS) -> list[Event]:
     """Последние въезды и выезды по времени события, новые первыми."""
-    entries = s.scalars(select(ParkingSession)
-                        .order_by(ParkingSession.entry_at.desc(), ParkingSession.id.desc()).limit(limit))
-    exits = s.scalars(select(ParkingSession).where(ParkingSession.exit_at.is_not(None))
-                      .order_by(ParkingSession.exit_at.desc(), ParkingSession.id.desc()).limit(limit))
+    entries = s.scalars(select(ZoneVisit)
+                        .order_by(ZoneVisit.entry_at.desc(), ZoneVisit.id.desc()).limit(limit))
+    exits = s.scalars(select(ZoneVisit).where(ZoneVisit.exit_at.is_not(None))
+                      .order_by(ZoneVisit.exit_at.desc(), ZoneVisit.id.desc()).limit(limit))
     events = [Event("entry", r.entry_at, r) for r in entries] + [Event("exit", r.exit_at, r) for r in exits]
     # при равном времени выезд позже въезда той же стоянки
     events.sort(key=lambda e: (e.at, e.kind == "exit", e.row.id), reverse=True)
@@ -92,9 +92,9 @@ def hourly_occupancy(intervals: list[tuple[datetime, datetime]], bounds: list[da
 
 def occupancy_for_day(s, day: date, tz: str, now: datetime) -> list[int | None]:
     bounds = hour_starts_utc(day, tz)
-    rows = s.execute(select(ParkingSession.entry_at, ParkingSession.exit_at).where(
-        ParkingSession.entry_at < bounds[-1],
-        or_(ParkingSession.exit_at.is_(None), ParkingSession.exit_at > bounds[0]),
+    rows = s.execute(select(ZoneVisit.entry_at, ZoneVisit.exit_at).where(
+        ZoneVisit.entry_at < bounds[-1],
+        or_(ZoneVisit.exit_at.is_(None), ZoneVisit.exit_at > bounds[0]),
     )).all()
     return hourly_occupancy([(a, b or now) for a, b in rows], bounds, now)
 
@@ -130,8 +130,8 @@ def revenue_by_day(s, date_from: date, date_to: date, tz: str) -> Revenue:
     amounts = dict.fromkeys(days, 0)
     counts = dict.fromkeys(days, 0)
     free = 0
-    rows = s.execute(select(ParkingSession.exit_at, ParkingSession.amount).where(
-        ParkingSession.status == "closed", ParkingSession.exit_at >= start, ParkingSession.exit_at < end,
+    rows = s.execute(select(ZoneVisit.exit_at, ZoneVisit.amount).where(
+        ZoneVisit.status == "closed", ZoneVisit.exit_at >= start, ZoneVisit.exit_at < end,
     )).all()
     for exit_at, amount in rows:
         d = to_local(exit_at, tz).date()

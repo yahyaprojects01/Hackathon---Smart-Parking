@@ -10,7 +10,7 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from core.db import get_settings, session
-from core.models import Camera, Delivery, ParkingSession, User, Zone, utcnow
+from core.models import Camera, Delivery, ZoneVisit, User, Zone, utcnow
 from core.plates import CORRECTED_PLATE, normalize_input
 from core.timeutil import entry_period_utc
 from web.auth import require
@@ -50,12 +50,12 @@ class Filters:
 
     def apply(self, query, tz: str):
         if self.plate:
-            query = query.where(ParkingSession.plate.contains(self.plate, autoescape=True))
+            query = query.where(ZoneVisit.plate.contains(self.plate, autoescape=True))
         start, end = entry_period_utc(self.date_from, self.date_to, tz)
         if start is not None:
-            query = query.where(ParkingSession.entry_at >= start)
+            query = query.where(ZoneVisit.entry_at >= start)
         if end is not None:
-            query = query.where(ParkingSession.entry_at < end)
+            query = query.where(ZoneVisit.entry_at < end)
         return query
 
 
@@ -68,18 +68,18 @@ def parse_date(raw: str | None) -> date | None:
 
 
 def ordered(query):
-    return query.order_by(ParkingSession.entry_at.desc(), ParkingSession.id.desc())
+    return query.order_by(ZoneVisit.entry_at.desc(), ZoneVisit.id.desc())
 
 
-def last_deliveries(s, session_ids: list[int]) -> dict[int, Delivery]:
+def last_deliveries(s, visit_ids: list[int]) -> dict[int, Delivery]:
     """Последняя запись отправки каждой стоянки (повторная отправка меняет ту же запись, ARCHITECTURE 5)."""
-    if not session_ids:
+    if not visit_ids:
         return {}
-    rows = s.scalars(select(Delivery).where(Delivery.session_id.in_(session_ids)).order_by(Delivery.id))
-    return {d.session_id: d for d in rows}
+    rows = s.scalars(select(Delivery).where(Delivery.visit_id.in_(visit_ids)).order_by(Delivery.id))
+    return {d.visit_id: d for d in rows}
 
 
-def delivery_key(row: ParkingSession, delivery: Delivery | None) -> str | None:
+def delivery_key(row: ZoneVisit, delivery: Delivery | None) -> str | None:
     """Статус отправки: у активной стоянки — пусто, у завершённой без записи — `delivery.none` (ARCHITECTURE 4)."""
     if row.status != "closed":
         return None
@@ -96,7 +96,7 @@ def journal(request: Request, plate: str | None = None, page: str | None = None,
     filters = Filters.parse(plate, params.get("from"), params.get("to"))
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = ordered(filters.apply(select(ParkingSession), tz))
+        query = ordered(filters.apply(select(ZoneVisit), tz))
         result = paginate(s, query, page_number(page))
         deliveries = last_deliveries(s, [r.id for r in result.items])
         zones = zone_names(s)
@@ -125,7 +125,7 @@ def journal_export(request: Request, plate: str | None = None, user: User = Depe
     now = utcnow()
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = ordered(filters.apply(select(ParkingSession).where(ParkingSession.status == "closed"), tz))
+        query = ordered(filters.apply(select(ZoneVisit).where(ZoneVisit.status == "closed"), tz))
         rows = list(s.scalars(query))
         deliveries = last_deliveries(s, [r.id for r in rows])
         zones = zone_names(s)
@@ -138,10 +138,10 @@ def journal_export(request: Request, plate: str | None = None, user: User = Depe
                     headers={"Content-Disposition": f'attachment; filename="{export_filename(now, tz)}"'})
 
 
-def _card(request: Request, session_id: int, user: User, form_plate: str | None = None,
+def _card(request: Request, visit_id: int, user: User, form_plate: str | None = None,
           error: str | None = None, status_code: int = 200):
     with session() as s:
-        row = s.get(ParkingSession, session_id)
+        row = s.get(ZoneVisit, visit_id)
         if row is None:
             raise HTTPException(status_code=404)
         zone = s.get(Zone, row.zone_id)
@@ -163,46 +163,46 @@ def _card(request: Request, session_id: int, user: User, form_plate: str | None 
     }, status_code=status_code)
 
 
-@router.get("/sessions/{session_id}")
-def session_card(request: Request, session_id: PathId, user: User = Depends(anyone)):
-    return _card(request, session_id, user)
+@router.get("/sessions/{visit_id}")
+def session_card(request: Request, visit_id: PathId, user: User = Depends(anyone)):
+    return _card(request, visit_id, user)
 
 
-@router.post("/sessions/{session_id}/plate")
-def correct_plate(request: Request, session_id: PathId, plate: str = Form(""), user: User = Depends(staff)):
+@router.post("/sessions/{visit_id}/plate")
+def correct_plate(request: Request, visit_id: PathId, plate: str = Form(""), user: User = Depends(staff)):
     """Исправление номера оператором (ARCHITECTURE 6.1): `corrected`, сумма и отправка не меняются."""
     value = normalize_input(plate)
     error = None if CORRECTED_PLATE.match(value) else ("common.required" if not value else "journal.filter_plate_hint")
     if error:
-        return _card(request, session_id, user, form_plate=plate, error=error, status_code=400)
+        return _card(request, visit_id, user, form_plate=plate, error=error, status_code=400)
     with session() as s:
-        row = s.get(ParkingSession, session_id)
+        row = s.get(ZoneVisit, visit_id)
         if row is None:
             raise HTTPException(status_code=404)
         old = row.plate
         row.plate, row.plate_status, row.corrected_by = value, "corrected", user.id
         s.commit()
-    log.info("session %d plate corrected by %s: %s -> %s", session_id, user.username, old or "-", value)
-    return RedirectResponse(f"/sessions/{session_id}?saved=1", status_code=303)
+    log.info("visit %d plate corrected by %s: %s -> %s", visit_id, user.username, old or "-", value)
+    return RedirectResponse(f"/sessions/{visit_id}?saved=1", status_code=303)
 
 
-@router.post("/sessions/{session_id}/resend")
-def resend(request: Request, session_id: PathId, user: User = Depends(staff)):
+@router.post("/sessions/{visit_id}/resend")
+def resend(request: Request, visit_id: PathId, user: User = Depends(staff)):
     """«Отправить повторно» (ARCHITECTURE 5): pending, attempts = 0, при любом статусе; нет записи — создаётся."""
     now = utcnow()
     with session() as s:
-        row = s.get(ParkingSession, session_id)
+        row = s.get(ZoneVisit, visit_id)
         if row is None:
             raise HTTPException(status_code=404)
         if row.status != "closed":
             raise HTTPException(status_code=409)  # у активной стоянки отправлять нечего
         delivery = last_deliveries(s, [row.id]).get(row.id)
         if delivery is None:
-            delivery = Delivery(session_id=row.id, channel="telegram", created_at=now)
+            delivery = Delivery(visit_id=row.id, channel="telegram", created_at=now)
             s.add(delivery)
         delivery.status, delivery.attempts, delivery.next_attempt_at = "pending", 0, now
         s.commit()
-    log.info("session %d delivery requeued by %s", session_id, user.username)
+    log.info("visit %d delivery requeued by %s", visit_id, user.username)
     if request.headers.get("HX-Request"):
         return render(request, "_delivery_cell.html", {"r": row, "d": "delivery.pending", "queued": True})
-    return RedirectResponse(f"/sessions/{session_id}?queued=1", status_code=303)
+    return RedirectResponse(f"/sessions/{visit_id}?queued=1", status_code=303)

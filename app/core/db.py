@@ -70,10 +70,44 @@ def session() -> Session:
     return _session_factory()
 
 
+def _migrate(eng: Engine) -> None:
+    """Перенос существующей БД к текущей схеме в одной транзакции (ARCHITECTURE 4). Повторный вызов ничего не меняет."""
+    raw = eng.raw_connection()
+    try:
+        con = raw.driver_connection
+        level = con.isolation_level
+        con.isolation_level = None  # транзакцией управляем сами: DDL внутри BEGIN IMMEDIATE
+        cur = con.cursor()
+        cur.execute("BEGIN IMMEDIATE")
+        try:
+            tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            # визиты в зону назывались parking_sessions; ссылка из deliveries переименовывается вместе с таблицей
+            if "parking_sessions" in tables and "zone_visits" not in tables:
+                cur.execute("ALTER TABLE parking_sessions RENAME TO zone_visits")
+                log.info("init_db: parking_sessions -> zone_visits")
+            if "deliveries" in tables:
+                columns = {r[1] for r in cur.execute("PRAGMA table_info(deliveries)")}
+                if "session_id" in columns and "visit_id" not in columns:
+                    cur.execute("ALTER TABLE deliveries RENAME COLUMN session_id TO visit_id")
+                    cur.execute("DROP INDEX IF EXISTS ix_deliveries_session_id")
+                    cur.execute("CREATE INDEX IF NOT EXISTS ix_deliveries_visit_id ON deliveries (visit_id)")
+                    log.info("init_db: deliveries.session_id -> visit_id")
+            cur.execute("COMMIT")
+        except Exception:
+            cur.execute("ROLLBACK")
+            raise
+        finally:
+            con.isolation_level = level
+            cur.close()
+    finally:
+        raw.close()
+
+
 def init_db() -> None:
-    """Схема и настройки по умолчанию. Безопасно вызывать из web и worker одновременно."""
+    """Перенос, схема и настройки по умолчанию. Безопасно вызывать из web и worker одновременно."""
     for attempt in range(5):
         try:
+            _migrate(engine())
             Base.metadata.create_all(engine())
             with session() as s:
                 for key, value in DEFAULT_SETTINGS.items():

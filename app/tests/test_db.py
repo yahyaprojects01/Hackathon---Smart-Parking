@@ -5,7 +5,7 @@ from core import db
 
 def test_schema_has_all_tables():
     names = set(inspect(db.engine()).get_table_names())
-    assert {"users", "cameras", "zones", "settings", "recognitions", "parking_sessions", "deliveries"} <= names
+    assert {"users", "cameras", "zones", "settings", "recognitions", "zone_visits", "deliveries"} <= names
 
 
 def test_default_settings():
@@ -35,3 +35,53 @@ def test_wal_mode():
     with db.engine().connect() as c:
         assert c.execute(text("PRAGMA journal_mode")).scalar() == "wal"
         assert c.execute(text("PRAGMA foreign_keys")).scalar() == 1
+
+
+def _to_old_schema() -> None:
+    """БД первой версии: таблица визитов parking_sessions, в deliveries — session_id."""
+    with db.engine().begin() as c:
+        c.execute(text("ALTER TABLE zone_visits RENAME TO parking_sessions"))
+        c.execute(text("ALTER TABLE deliveries RENAME COLUMN visit_id TO session_id"))
+        c.execute(text("DROP INDEX ix_deliveries_visit_id"))
+        c.execute(text("CREATE INDEX ix_deliveries_session_id ON deliveries (session_id)"))
+
+
+def test_old_database_is_migrated_without_data_loss():
+    from datetime import datetime
+
+    from core.models import Camera, Delivery, Zone, ZoneVisit
+
+    t = datetime(2026, 11, 28, 10, 0)
+    with db.session() as s:
+        cam = Camera(name="Cam", source_url="/data/demo.mp4")
+        s.add(cam)
+        s.flush()
+        zone = Zone(camera_id=cam.id, name="A", polygon=[[0, 0], [1, 0], [1, 1]], capacity=3)
+        s.add(zone)
+        s.flush()
+        for plate in ("777AAA02", "123BCD01"):
+            v = ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate=plate, plate_status="recognized",
+                          status="closed", entry_at=t, exit_at=t, duration_sec=3600, amount=100)
+            s.add(v)
+            s.flush()
+            s.add(Delivery(visit_id=v.id, channel="telegram", status="sent", attempts=1, created_at=t))
+        s.commit()
+    _to_old_schema()
+    db.reset_engine()
+
+    db.init_db()
+    db.init_db()  # повторный запуск ничего не меняет
+
+    insp = inspect(db.engine())
+    assert "parking_sessions" not in insp.get_table_names()
+    assert {c["name"] for c in insp.get_columns("deliveries")} >= {"visit_id"}
+    assert "session_id" not in {c["name"] for c in insp.get_columns("deliveries")}
+    assert [fk["referred_table"] for fk in insp.get_foreign_keys("deliveries")] == ["zone_visits"]
+    assert {i["name"] for i in insp.get_indexes("deliveries")} >= {"ix_deliveries_visit_id"}
+    assert {i["name"] for i in insp.get_indexes("zone_visits")} >= {"ix_sessions_plate", "ix_sessions_zone_status"}
+    with db.session() as s:
+        visits = s.query(ZoneVisit).order_by(ZoneVisit.id).all()
+        assert [(v.plate, v.amount) for v in visits] == [("777AAA02", 100), ("123BCD01", 100)]
+        assert [d.visit_id for d in s.query(Delivery).order_by(Delivery.id)] == [v.id for v in visits]
+    with db.engine().connect() as c:
+        assert c.execute(text("PRAGMA foreign_key_check")).fetchall() == []

@@ -7,7 +7,7 @@ import pytest
 
 from core import db
 from core.i18n import translate
-from core.models import Camera, Delivery, ParkingSession, Setting, Zone
+from core.models import Camera, Delivery, ZoneVisit, Setting, Zone
 from core.plates import normalize_input
 from core.tariff import calculate_seconds
 from core.timeutil import fmt_duration
@@ -35,7 +35,7 @@ def add_session(place, entry: datetime = T0, real_sec: int = 4500, plate: str | 
     """Стоянка как после закрытия worker: расчёт по формуле, снимок тарифа, пути кадров."""
     cid, zid = place
     with db.session() as s:
-        row = ParkingSession(zone_id=zid, camera_id=cid, plate=plate, plate_status=plate_status,
+        row = ZoneVisit(zone_id=zid, camera_id=cid, plate=plate, plate_status=plate_status,
                              status=status, entry_at=entry, last_seen_at=entry)
         s.add(row)
         s.flush()
@@ -50,9 +50,9 @@ def add_session(place, entry: datetime = T0, real_sec: int = 4500, plate: str | 
         return row.id
 
 
-def add_delivery(session_id: int, status: str) -> None:
+def add_delivery(visit_id: int, status: str) -> None:
     with db.session() as s:
-        s.add(Delivery(session_id=session_id, channel="telegram", status=status, attempts=1, next_attempt_at=T0))
+        s.add(Delivery(visit_id=visit_id, channel="telegram", status=status, attempts=1, next_attempt_at=T0))
         s.commit()
 
 

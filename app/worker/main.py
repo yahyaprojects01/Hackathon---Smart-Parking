@@ -16,7 +16,7 @@ from sqlalchemy import func, select
 
 from core.config import setup_logging
 from core.db import DEFAULT_SETTINGS, get_settings, init_db, session
-from core.models import Camera, ParkingSession, Zone, utcnow
+from core.models import Camera, ZoneVisit, Zone, utcnow
 from core.plates import format_plate
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
@@ -62,9 +62,9 @@ def load_zones(s) -> dict[int, list[ZoneConfig]]:
     """Включённые зоны по камерам и свободные места в каждой (ARCHITECTURE 6.5)."""
     active = dict(
         s.execute(
-            select(ParkingSession.zone_id, func.count())
-            .where(ParkingSession.status == "active")
-            .group_by(ParkingSession.zone_id)
+            select(ZoneVisit.zone_id, func.count())
+            .where(ZoneVisit.status == "active")
+            .group_by(ZoneVisit.zone_id)
         ).all()
     )
     zones: dict[int, list[ZoneConfig]] = {}

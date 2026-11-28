@@ -8,7 +8,7 @@ import pytest
 
 from core import db, plates
 from core.config import data_dir
-from core.models import Camera, ParkingSession, Recognition, Zone
+from core.models import Camera, ZoneVisit, Recognition, Zone
 from tools.eval_ocr import char_accuracy, levenshtein, report, evaluate, single_crop_result
 from worker.detector import Detection, session_options
 from worker.main import CameraState, Pipeline
@@ -55,7 +55,7 @@ def zone_ids():
 
 def sessions():
     with db.session() as s:
-        return list(s.query(ParkingSession).order_by(ParkingSession.id))
+        return list(s.query(ZoneVisit).order_by(ZoneVisit.id))
 
 
 def recognitions():
@@ -390,7 +390,7 @@ def test_corrected_plate_not_overwritten(zone_ids):
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 12, {1: BOX}, reads={1: "191AVO02"})
     with db.session() as s:
-        row = s.query(ParkingSession).one()
+        row = s.query(ZoneVisit).one()
         row.plate, row.plate_status = "191AVO03", "corrected"
         s.commit()
     run(m, p, 12, 30, {1: BOX}, reads={1: "056AF11"})
@@ -407,9 +407,9 @@ def test_correction_saved_between_worker_read_and_write_is_kept(zone_ids):
     a = m.sessions[0]
     a.plate, a.plate_status = "056AF11", "recognized"  # лидер голосования только что сменился
     with db.session() as worker_s:
-        row = worker_s.get(ParkingSession, a.id)  # worker прочитал строку: номер ещё не исправлен
+        row = worker_s.get(ZoneVisit, a.id)  # worker прочитал строку: номер ещё не исправлен
         with db.session() as web_s:
-            web_row = web_s.get(ParkingSession, a.id)
+            web_row = web_s.get(ZoneVisit, a.id)
             web_row.plate, web_row.plate_status = "191AVO03", "corrected"
             web_s.commit()
         ZoneMachine._apply_plate(worker_s, row, a)
