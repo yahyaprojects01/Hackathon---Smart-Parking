@@ -12,9 +12,9 @@ M = timedelta(minutes=1)
 TZ = "Asia/Almaty"  # UTC+5; T0 = 05.12.2026 14:00 по Алматы
 
 
-def close(sid: int, exit_at: datetime, amount: int = 0):
+def close(vid: int, exit_at: datetime, amount: int = 0):
     with db.session() as s:
-        row = s.get(ZoneVisit, sid)
+        row = s.get(ZoneVisit, vid)
         row.status, row.exit_at, row.amount = "closed", exit_at, amount
         s.commit()
 
@@ -110,14 +110,14 @@ def test_monitoring_summary_changes_on_entry_and_exit(client, place):
     html = client.get("/").text
     assert 'id="mon-summary"' in html and 'hx-get="/monitoring/summary"' in html and 'hx-trigger="every 3s"' in html
     assert "Свободно: 5 из 5" in html and html.split('id="mon-summary"', 1)[1].count("Нет данных") == 2
-    sid = add_visit(place, entry=T0, status="active")
+    vid = add_visit(place, entry=T0, status="active")
     frag = client.get("/monitoring/summary", headers=HX).text
     assert "<html" not in frag and "Свободно: 4 из 5" in frag
     active = frag.split('id="mon-active"', 1)[1].split("</ul>", 1)[0]
-    assert "191 AVO 02" in active and f'href="/sessions/{sid}"' in active and "05.12.2026 14:00:00" in active
+    assert "191 AVO 02" in active and f'href="/sessions/{vid}"' in active and "05.12.2026 14:00:00" in active
     events = frag.split('id="mon-events"', 1)[1].split("</ul>", 1)[0]
     assert events.count("Въезд") == 1 and "Выезд" not in events
-    close(sid, T0 + 20 * M)
+    close(vid, T0 + 20 * M)
     frag = client.get("/monitoring/summary", headers=HX).text
     assert "Свободно: 5 из 5" in frag
     assert "Нет данных" in frag.split('id="mon-active"', 1)[1].split("</ul>", 1)[0]

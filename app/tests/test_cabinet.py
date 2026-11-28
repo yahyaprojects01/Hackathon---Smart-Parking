@@ -64,9 +64,9 @@ def test_access(client, place, make_user):
 
 
 def test_recipient_card_back_to_cabinet(client, place, make_user):
-    sid = add_visit(place)
+    vid = add_visit(place)
     recipient(client, make_user)
-    html = client.get(f"/sessions/{sid}").text
+    html = client.get(f"/sessions/{vid}").text
     assert 'href="/cabinet"' in html and "Исправить номер" not in html and "Отправить повторно" not in html
 
 
