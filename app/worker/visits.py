@@ -1,17 +1,18 @@
-"""Автомат стоянок одной зоны (ARCHITECTURE 2.2).
+"""Автомат визитов одной зоны (ARCHITECTURE 2.2): один для платной зоны и зоны запрета остановки;
+тип зоны решает, что происходит при закрытии визита (close_row).
 
 OUTSIDE → PARKED: машина непрерывно в зоне enter_confirm_sec (кадр без трека —
 пропуск детекции — отсчёт не прерывает, прерывает только трек вне зоны);
 въезд = первый кадр в зоне.
-PARKED → LOST: трека стоянки нет в зоне. LOST → PARKED: тот же трек снова в зоне;
-новый трек с IoU ≥ 0.5 к last_bbox, если трек стоянки пропал в зоне
+PARKED → LOST: трека визита нет в зоне. LOST → PARKED: тот же трек снова в зоне;
+новый трек с IoU ≥ 0.5 к last_bbox, если трек визита пропал в зоне
 (а не уехал на виду); новый трек, чей лидер голосования набрал ≥ 3 прочтений
-и совпал с номером стоянки. LOST → CLOSED: машины нет в зоне exit_confirm_sec;
+и совпал с номером визита. LOST → CLOSED: машины нет в зоне exit_confirm_sec;
 выезд = последний кадр в зоне.
 
-Номер стоянки — итог суммы голосов всех привязанных к ней треков (ARCHITECTURE 2.3, п. 8).
-Состояние активных стоянок пишется в БД раз в 5 с. После перезапуска (и после
-простоя камеры) открытые стоянки загружаются в LOST, отсчёт выезда идёт
+Номер визита — итог суммы голосов всех привязанных к нему треков (ARCHITECTURE 2.3, п. 8).
+Состояние активных визитов пишется в БД раз в 5 с. После перезапуска (и после
+простоя камеры) открытые визиты загружаются в LOST, отсчёт выезда идёт
 с первого обработанного кадра.
 """
 
@@ -61,7 +62,7 @@ class ActiveVisit:
     exit_frame_path: str | None = None
     track_id: int | None = None
     lost_since: datetime | None = None  # None и трек есть — PARKED
-    relink_by_iou: bool = True  # False — трек стоянки выдан вне зоны: машина уехала на виду
+    relink_by_iou: bool = True  # False — трек визита выдан вне зоны: машина уехала на виду
     exit_shot: Shot | None = None  # последний кадр в зоне (кандидат кадра выезда)
     exit_dirty: bool = False
     plate: str | None = None
@@ -78,7 +79,7 @@ class ActiveVisit:
             self.votes.append(votes)
 
     def refresh_plate(self) -> bool:
-        """Текущий итог номера стоянки (ARCHITECTURE 2.3, п. 6, 8). True — номер или статус изменились."""
+        """Текущий итог номера визита (ARCHITECTURE 2.3, п. 6, 8). True — номер или статус изменились."""
         if self.plate_status == "corrected":
             return False
         res = Votes.merged(self.votes).result()
@@ -105,7 +106,7 @@ class ActiveVisit:
 
 
 def frame_path(visit_id: int, entry_at: datetime, kind: str) -> str:
-    """Путь кадра стоянки относительно /data (ARCHITECTURE 4): frames/2026/12/05/s000123_entry.jpg."""
+    """Путь кадра визита относительно /data (ARCHITECTURE 4): frames/2026/12/05/s000123_entry.jpg."""
     return f"frames/{entry_at:%Y/%m/%d}/s{visit_id:06d}_{kind}.jpg"
 
 
@@ -132,7 +133,7 @@ class ZoneMachine:
         self._next_save_at: datetime | None = None
 
     def _load_active(self) -> list[ActiveVisit]:
-        """Открытые стоянки зоны из БД — в состоянии LOST, трек считается пропавшим в зоне."""
+        """Открытые визиты зоны из БД — в состоянии LOST, трек считается пропавшим в зоне."""
         with db_session() as s:
             rows = s.scalars(
                 select(ZoneVisit)
@@ -161,7 +162,7 @@ class ZoneMachine:
         exit_sec = settings["exit_confirm_sec"]
         tz = settings["timezone"]
 
-        # 1. стоянки со своим треком
+        # 1. визиты со своим треком
         for a in self.visits:
             if a.track_id is not None and a.track_id in in_zone:
                 a.seen(a.track_id, Shot(image, in_zone[a.track_id], now))
@@ -171,7 +172,7 @@ class ZoneMachine:
             if a.track_id is not None and a.track_id in outside:
                 a.relink_by_iou = False  # уехала на виду: место может занять другая машина
 
-        # 2. треки в зоне без стоянки: привязка к потерянной стоянке или подтверждение въезда
+        # 2. треки в зоне без визита: привязка к потерянному визиту или подтверждение въезда
         bound = {a.track_id for a in self.visits if a.track_id is not None}
         for tid, bbox in in_zone.items():
             if tid in bound:
@@ -208,7 +209,7 @@ class ZoneMachine:
             if a.lost_since is not None and _secs(now, a.lost_since) >= exit_sec:
                 self._close(a, tz, plates, now)
 
-        # 5. номер стоянки: при смене итога — сразу в БД
+        # 5. номер визита: при смене итога — сразу в БД
         for a in self.visits:
             if a.refresh_plate():
                 self._write_plate(a)
@@ -229,7 +230,7 @@ class ZoneMachine:
         return best
 
     def _plate_target(self, tid: int, plates: PlateTracks | None) -> ActiveVisit | None:
-        """Лидер голосования нового трека набрал ≥ 3 прочтений и совпал с номером стоянки (ARCHITECTURE 2.2)."""
+        """Лидер голосования нового трека набрал ≥ 3 прочтений и совпал с номером визита (ARCHITECTURE 2.2)."""
         votes = plates.peek(tid) if plates is not None else None
         lead = votes.leader() if votes is not None else None
         if lead is None or lead[1].count < MIN_READS:
@@ -256,7 +257,7 @@ class ZoneMachine:
             a = ActiveVisit(id=row.id, entry_at=row.entry_at, last_bbox=shot.bbox, last_seen_at=shot.at,
                               exit_frame_path=row.exit_frame_path)
             if plates is not None:
-                # запись трека, открывшего стоянку (ARCHITECTURE 2.4), и его голоса — голоса стоянки
+                # запись трека, открывшего визит (ARCHITECTURE 2.4), и его голоса — голоса визита
                 row.recognition_id = plates.open_record(s, tid, row.entry_frame_path, row.entry_at)
                 a.bind(plates.votes(tid, shot.at))
                 a.refresh_plate()
@@ -270,7 +271,7 @@ class ZoneMachine:
 
     @staticmethod
     def _apply_plate(s, row: ZoneVisit, a: ActiveVisit) -> None:
-        """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8).
+        """Номер визита в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8).
 
         Запись условная (`WHERE plate_status <> 'corrected'`) и строка перечитывается в той же транзакции:
         исправление, которое оператор сохранил между чтением строки и записью, тоже остаётся.
@@ -296,7 +297,7 @@ class ZoneMachine:
         log.info("visit %d: plate %s (%s)", a.id, a.plate or "-", a.plate_status)
 
     def save(self, tz: str) -> None:
-        """last_seen_at, last_bbox, текущий номер и кандидат кадра выезда каждой активной стоянки."""
+        """last_seen_at, last_bbox, текущий номер и кандидат кадра выезда каждого активного визита."""
         if not self.visits:
             return
         with db_session() as s:
@@ -334,7 +335,7 @@ class ZoneMachine:
             plates.release(a.votes, now or a.last_seen_at)
 
     def close_all(self, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
-        """Зону удалили: все её открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)."""
+        """Зону удалили: все её открытые визиты закрываются как при выезде (ARCHITECTURE 2.2)."""
         for a in list(self.visits):
             self._close(a, tz, plates, now)
 
@@ -375,7 +376,7 @@ def close_row(s, row: ZoneVisit, exit_at: datetime) -> None:
 
 
 def close_visits_of_deleted_zones(s) -> int:
-    """Открытые стоянки удалённых зон, которых нет в памяти worker (зону удалили, пока он не работал):
+    """Открытые визиты удалённых зон, которых нет в памяти worker (зону удалили, пока он не работал):
     выезд — сохранённый last_seen_at, кадр выезда — сохранённый кандидат."""
     rows = s.scalars(
         select(ZoneVisit).join(Zone, Zone.id == ZoneVisit.zone_id)

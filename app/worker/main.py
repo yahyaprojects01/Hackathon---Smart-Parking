@@ -1,7 +1,7 @@
 """ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
 
 Потоки чтения камер, детекция машин с частотой process_fps, трекинг, чтение
-номеров (не больше одного за цикл), автомат стоянок по зонам, живой кадр с зонами,
+номеров (не больше одного за цикл), автомат визитов по зонам, живой кадр с зонами,
 рамками и номерами, чистый кадр для редактора зон, статус камер в БД.
 Настройки и камеры перечитываются из БД каждые 3 с, зоны — каждую секунду.
 """
@@ -93,7 +93,7 @@ class CameraState:
 @dataclass
 class CameraTracking:
     """Трекер камеры, голоса номеров её треков и автоматы её зон. Создаётся на первом
-    кадре после запуска worker, включения камеры или возврата в сеть: открытые стоянки
+    кадре после запуска worker, включения камеры или возврата в сеть: открытые визиты
     загружаются из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
     tracker: VehicleTracker
     plates: PlateTracks
@@ -115,7 +115,7 @@ def assign_zones(tracks: list[Track], zones, checker: ZoneChecker, width: int, h
 class Pipeline:
     def __init__(self, detector, plate_reader=None):
         self.detector = detector
-        self.plate_reader = plate_reader  # None — без чтения номеров (тесты автомата стоянок)
+        self.plate_reader = plate_reader  # None — без чтения номеров (тесты автомата визитов)
         self.sources: dict[int, VideoSource] = {}
         self.states: dict[int, CameraState] = {}
         self.zones: dict[int, list[ZoneConfig]] = {}
@@ -175,7 +175,7 @@ class Pipeline:
     def reload_zones(self) -> None:
         with session() as s:
             self.zones = load_zones(s)
-        # удалённые зоны: открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)
+        # удалённые зоны: открытые визиты закрываются как при выезде (ARCHITECTURE 2.2)
         current = {z.id for zones in self.zones.values() for z in zones}
         for tracking in self.tracking.values():
             for zid in set(tracking.machines) - current:
@@ -183,10 +183,10 @@ class Pipeline:
         with session() as s:
             close_visits_of_deleted_zones(s)
 
-    # --- трекинг и стоянки ---
+    # --- трекинг и визиты ---
 
     def suspend_tracking(self, cid: int) -> None:
-        """Камера выключена, не в сети или сменился трекер: состояние стоянок — в БД, трекинг — заново."""
+        """Камера выключена, не в сети или сменился трекер: состояние визитов — в БД, трекинг — заново."""
         tracking = self.tracking.pop(cid, None)
         if tracking is None:
             return
@@ -242,7 +242,7 @@ class Pipeline:
 
     @staticmethod
     def plate_labels(tracking: CameraTracking, tracks: list[Track]) -> dict[int, str]:
-        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его стоянки."""
+        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его визита."""
         visit_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.visits
                           if a.parked and a.plate}
         out = {}
@@ -346,7 +346,7 @@ class Pipeline:
             if src.is_alive():
                 src.join(max(0.1, deadline - time.monotonic()))
         for cid in list(self.tracking):
-            self.suspend_tracking(cid)  # последнее состояние стоянок — в БД
+            self.suspend_tracking(cid)  # последнее состояние визитов — в БД
         try:
             with session() as s:
                 for cam in s.scalars(select(Camera)):

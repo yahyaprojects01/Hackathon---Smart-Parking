@@ -53,7 +53,7 @@ def recent_events(s, limit: int = RECENT_EVENTS) -> list[Event]:
     exits = s.scalars(select(ZoneVisit).where(ZoneVisit.exit_at.is_not(None))
                       .order_by(ZoneVisit.exit_at.desc(), ZoneVisit.id.desc()).limit(limit))
     events = [Event("entry", r.entry_at, r) for r in entries] + [Event("exit", r.exit_at, r) for r in exits]
-    # при равном времени выезд позже въезда той же стоянки
+    # при равном времени выезд позже въезда того же визита
     events.sort(key=lambda e: (e.at, e.kind == "exit", e.row.id), reverse=True)
     return events[:limit]
 

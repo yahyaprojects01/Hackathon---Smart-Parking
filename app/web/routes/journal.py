@@ -1,4 +1,4 @@
-"""Журнал стоянок, карточка стоянки, исправление номера, выгрузка Excel (п. 4.2 ТЗ, ARCHITECTURE 6.1, 6.4)."""
+"""Журнал визитов, карточка визита, исправление номера, выгрузка Excel (п. 4.2 ТЗ, ARCHITECTURE 6.1, 6.4)."""
 
 import logging
 from dataclasses import dataclass
@@ -88,7 +88,7 @@ def delivery_key(row: ZoneVisit, delivery: Delivery | None, paid: bool = True) -
 
 
 def zone_names(s) -> dict[int, str]:
-    return {z.id: z.name for z in s.scalars(select(Zone))}  # и удалённые: старые стоянки ссылаются на них
+    return {z.id: z.name for z in s.scalars(select(Zone))}  # и удалённые: старые визиты ссылаются на них
 
 
 def zone_kinds(s) -> dict[int, str]:
