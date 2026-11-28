@@ -219,4 +219,6 @@ docs/                  стек, архитектура, лицензии, ск�
 
 ## Автор
 
-[на хакатоне: имя и контакты]
+Секен Яхия — участник Ulytau AI Hackathon, кейс 2 «Smart Parking».
+
+Telegram: [@YahyaWork](https://t.me/YahyaWork) · Почта: [yahyaprojects01@gmail.com](mailto:yahyaprojects01@gmail.com) · GitHub: [yahyaprojects01](https://github.com/yahyaprojects01)
