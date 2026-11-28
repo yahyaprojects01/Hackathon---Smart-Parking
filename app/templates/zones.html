@@ -32,12 +32,12 @@
         <span class="fw-semibold">{{ camera.name }}</span>
         <span class="text-body-secondary small">{{ t('cam.id') }}: {{ camera.id }}</span>
       </div>
-      <div class="uv-zone-wrap">
-        <canvas id="zone-canvas" class="uv-zone-canvas"
+      <div class="sp-zone-wrap">
+        <canvas id="zone-canvas" class="sp-zone-canvas"
                 data-snapshot="/api/cameras/{{ camera.id }}/snapshot"
                 data-polygon="{{ form.polygon | tojson | forceescape }}"
                 data-others="{{ others | tojson | forceescape }}"></canvas>
-        <div id="zone-no-frame" class="uv-zone-no-frame d-none" role="status">
+        <div id="zone-no-frame" class="sp-zone-no-frame d-none" role="status">
           <i class="bi bi-camera-video-off"></i> {{ t('zone.no_frame') }}
         </div>
       </div>
@@ -54,12 +54,8 @@
            {% if current and z.id == current.id %}aria-current="true"{% endif %}>
           <i class="bi bi-bounding-box-circles"></i>
           <span class="me-auto text-truncate">{{ z.name }}</span>
-          {% if z.paid %}
           <span class="badge {% if current and z.id == current.id %}text-bg-light{% else %}text-bg-secondary{% endif %}"
                 title="{{ t('zone.capacity') }}">{{ z.capacity }}</span>
-          {% else %}
-          <span class="badge text-bg-danger" title="{{ t('zone.kind') }}"><i class="bi bi-sign-no-parking"></i> {{ t('zone.kind_no_stopping') }}</span>
-          {% endif %}
         </a>
         {% endfor %}
         <a href="/admin/zones?camera={{ camera.id }}&zone=new"
@@ -82,18 +78,10 @@
             {% if errors.name %}<div class="invalid-feedback">{{ t(errors.name) }}</div>{% endif %}
           </div>
           <div class="mb-3">
-            <label class="form-label" for="zone-kind">{{ t('zone.kind') }}</label>
-            <select class="form-select" id="zone-kind" name="kind">
-              {% for k, key in [('paid', 'zone.kind_paid'), ('no_stopping', 'zone.kind_no_stopping')] %}
-              <option value="{{ k }}" {% if form.kind == k %}selected{% endif %}>{{ t(key) }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          <div class="mb-3" id="zone-capacity-field" {% if form.kind != 'paid' %}hidden{% endif %}>
             <label class="form-label" for="zone-capacity">{{ t('zone.capacity') }}</label>
             <input class="form-control {% if errors.capacity %}is-invalid{% endif %}" id="zone-capacity" name="capacity"
                    type="number" inputmode="numeric" min="{{ capacity_min }}" max="{{ capacity_max }}" step="1"
-                   value="{{ form.capacity }}" {% if form.kind == 'paid' %}required{% endif %}>
+                   value="{{ form.capacity }}" required>
             {% if errors.capacity %}<div class="invalid-feedback">{{ t(errors.capacity, min=capacity_min, max=capacity_max) }}</div>{% endif %}
           </div>
           <div id="zone-points-error" class="alert alert-danger py-2 small {% if not errors.polygon %}d-none{% endif %}" role="alert">
@@ -118,5 +106,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-{% if camera %}<script src="{{ static_url('zone_editor.js') }}"></script>{% endif %}
+{% if camera %}<script src="/static/zone_editor.js"></script>{% endif %}
 {% endblock %}

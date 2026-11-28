@@ -6,7 +6,6 @@ from core import db
 from core.config import data_dir
 from core.models import Camera, Recognition
 from conftest import login
-from test_journal import add_visit, place  # noqa: F401 (фикстура)
 
 T0 = datetime(2026, 12, 5, 9, 0, 0)  # 14:00:00 в Asia/Almaty
 
@@ -66,11 +65,11 @@ def test_recognitions_paginated_by_50(client):
     add_records(51)
     login(client)
     first = client.get("/recognitions").text
-    assert first.count("uv-rec-frame") == 50 and "Страница 1 из 2" in first and "page=2" in first
+    assert first.count("sp-rec-frame") == 50 and "Страница 1 из 2" in first and "page=2" in first
     second = client.get("/recognitions?page=2").text
-    assert second.count("uv-rec-frame") == 1 and "Страница 2 из 2" in second
+    assert second.count("sp-rec-frame") == 1 and "Страница 2 из 2" in second
     assert "r000001_vehicle" in second  # новые по времени кадра — первыми
-    assert client.get("/recognitions?page=9").text.count("uv-rec-frame") == 1  # за пределами — последняя
+    assert client.get("/recognitions?page=9").text.count("sp-rec-frame") == 1  # за пределами — последняя
 
 
 def test_recognitions_forbidden_for_recipient(client, make_user):
@@ -102,8 +101,7 @@ def test_frames_reject_other_paths(client):
         assert client.get(f"/frames/{path}").status_code == 404, path
 
 
-def test_recipient_sees_only_entry_and_exit_frames(client, make_user, place):
-    add_visit(place)  # стоянка № 1 платной зоны: её кадры въезда и выезда получателю доступны
+def test_recipient_sees_only_entry_and_exit_frames(client, make_user):
     for rel in ("frames/2026/12/05/s000001_entry.jpg", "frames/2026/12/05/s000001_exit.jpg",
                 "frames/2026/12/05/r000001_vehicle.jpg"):
         write_frame(rel)
@@ -119,7 +117,7 @@ def test_bad_page_number_shows_first_page(client):
     login(client)
     r = client.get("/recognitions?page=abc")
     assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-    assert r.text.count("uv-rec-frame") == 1
+    assert r.text.count("sp-rec-frame") == 1
 
 
 def test_frames_with_seven_digit_ids(client):

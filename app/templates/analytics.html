@@ -39,8 +39,8 @@
   </div>
   <div class="col-sm-6 col-xl-3">
     <div class="card border-0 shadow-sm h-100"><div class="card-body">
-      <div class="text-body-secondary small">{{ t('an.visits_total') }}</div>
-      <div class="fs-4 fw-semibold" id="an-visits-total">{{ revenue.total_count }}</div>
+      <div class="text-body-secondary small">{{ t('an.sessions_total') }}</div>
+      <div class="fs-4 fw-semibold" id="an-sessions-total">{{ revenue.total_count }}</div>
       <div class="text-body-secondary small" id="an-free-count">{{ t('cabinet.free_count', n=revenue.free_count) }}</div>
     </div></div>
   </div>
@@ -50,13 +50,13 @@
   <div class="col-xl-6">
     <div class="card border-0 shadow-sm h-100">
       <div class="card-header bg-body fw-semibold">{{ t('an.occupancy') }} <span class="text-body-secondary fw-normal small">· {{ day.strftime('%d.%m.%Y') }}</span></div>
-      <div class="card-body"><div class="uv-chart"><canvas id="chart-occupancy" role="img" aria-label="{{ t('an.occupancy') }}"></canvas></div></div>
+      <div class="card-body"><div class="sp-chart"><canvas id="chart-occupancy" role="img" aria-label="{{ t('an.occupancy') }}"></canvas></div></div>
     </div>
   </div>
   <div class="col-xl-6">
     <div class="card border-0 shadow-sm h-100">
       <div class="card-header bg-body fw-semibold">{{ t('an.revenue') }} <span class="text-body-secondary fw-normal small">· {{ date_from.strftime('%d.%m.%Y') }} – {{ date_to.strftime('%d.%m.%Y') }}</span></div>
-      <div class="card-body"><div class="uv-chart"><canvas id="chart-revenue" role="img" aria-label="{{ t('an.revenue') }}"></canvas></div></div>
+      <div class="card-body"><div class="sp-chart"><canvas id="chart-revenue" role="img" aria-label="{{ t('an.revenue') }}"></canvas></div></div>
     </div>
   </div>
 </div>

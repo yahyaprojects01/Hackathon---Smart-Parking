@@ -3,18 +3,18 @@
 from datetime import date, datetime, timedelta
 
 from core import analytics, db
-from core.models import ZoneVisit, Zone
+from core.models import ParkingSession, Zone
 from conftest import login
-from test_journal import HX, T0, add_visit, place  # noqa: F401 (фикстура)
+from test_journal import HX, T0, add_session, place  # noqa: F401 (фикстура)
 
 H = timedelta(hours=1)
 M = timedelta(minutes=1)
 TZ = "Asia/Almaty"  # UTC+5; T0 = 05.12.2026 14:00 по Алматы
 
 
-def close(vid: int, exit_at: datetime, amount: int = 0):
+def close(sid: int, exit_at: datetime, amount: int = 0):
     with db.session() as s:
-        row = s.get(ZoneVisit, vid)
+        row = s.get(ParkingSession, sid)
         row.status, row.exit_at, row.amount = "closed", exit_at, amount
         s.commit()
 
@@ -40,11 +40,11 @@ def test_hour_bounds_in_local_time_and_future_hours_empty():
     assert out[:13] == [0] * 13 and out[13] == 1 and out[14] == 1 and out[15:] == [None] * 9
 
 
-def test_occupancy_for_day_uses_active_visits_and_local_day(place):
-    add_visit(place, entry=T0 - 30 * M, real_sec=45 * 60)  # 13:30–14:15
-    add_visit(place, entry=T0, status="active", plate="777AAA02")  # с 14:00, ещё стоит
-    add_visit(place, entry=T0 - 10 * H, real_sec=600)  # 04:00 по Алматы
-    add_visit(place, entry=T0 - 15 * H, real_sec=600)  # 23:00 04.12 — другой день
+def test_occupancy_for_day_uses_active_sessions_and_local_day(place):
+    add_session(place, entry=T0 - 30 * M, real_sec=45 * 60)  # 13:30–14:15
+    add_session(place, entry=T0, status="active", plate="777AAA02")  # с 14:00, ещё стоит
+    add_session(place, entry=T0 - 10 * H, real_sec=600)  # 04:00 по Алматы
+    add_session(place, entry=T0 - 15 * H, real_sec=600)  # 23:00 04.12 — другой день
     now = T0 + 2 * H + 10 * M  # 16:10
     with db.session() as s:
         out = analytics.occupancy_for_day(s, date(2026, 12, 5), TZ, now)
@@ -65,11 +65,11 @@ def test_normalize_period():
 
 
 def test_revenue_by_exit_day_in_local_time(place):
-    add_visit(place, entry=T0, real_sec=4500)  # выезд 05.12 15:15 → 100 ₸
-    add_visit(place, entry=T0, real_sec=600)  # бесплатная
-    add_visit(place, entry=T0 + 5 * H, real_sec=7200)  # 19:00 → выезд 21:00 05.12 → 200 ₸
-    add_visit(place, entry=T0 + 9 * H + 30 * M, real_sec=3600)  # 23:30 → выезд 00:30 06.12 → 100 ₸
-    add_visit(place, entry=T0, status="active", plate="777AAA02")  # не считается
+    add_session(place, entry=T0, real_sec=4500)  # выезд 05.12 15:15 → 100 ₸
+    add_session(place, entry=T0, real_sec=600)  # бесплатная
+    add_session(place, entry=T0 + 5 * H, real_sec=7200)  # 19:00 → выезд 21:00 05.12 → 200 ₸
+    add_session(place, entry=T0 + 9 * H + 30 * M, real_sec=3600)  # 23:30 → выезд 00:30 06.12 → 100 ₸
+    add_session(place, entry=T0, status="active", plate="777AAA02")  # не считается
     with db.session() as s:
         r = analytics.revenue_by_day(s, date(2026, 12, 4), date(2026, 12, 6), TZ)
     assert r.days == [date(2026, 12, 4), date(2026, 12, 5), date(2026, 12, 6)]
@@ -84,20 +84,20 @@ def test_free_places_enabled_zones_not_below_zero(place):
         s.get(Zone, zid).capacity = 1
         s.commit()
     for k in range(2):
-        add_visit(place, entry=T0 + k * M, status="active", plate=f"77{k}AAA02")
+        add_session(place, entry=T0 + k * M, status="active", plate=f"77{k}AAA02")
     with db.session() as s:
         zones = analytics.free_places(s)
     assert [(z.name, z.free, z.capacity) for z in zones] == [("Зона А", 0, 1)]
 
 
 def test_recent_events_newest_first_with_limit(place):
-    a = add_visit(place, entry=T0, real_sec=600)  # въезд 14:00, выезд 14:10
-    b = add_visit(place, entry=T0 + 5 * M, status="active", plate="777AAA02")  # въезд 14:05
+    a = add_session(place, entry=T0, real_sec=600)  # въезд 14:00, выезд 14:10
+    b = add_session(place, entry=T0 + 5 * M, status="active", plate="777AAA02")  # въезд 14:05
     with db.session() as s:
         ev = analytics.recent_events(s)
         assert [(e.kind, e.row.id) for e in ev] == [("exit", a), ("entry", b), ("entry", a)]
     for k in range(12):
-        add_visit(place, entry=T0 + (20 + k) * M, real_sec=60)
+        add_session(place, entry=T0 + (20 + k) * M, real_sec=60)
     with db.session() as s:
         ev = analytics.recent_events(s)
     assert len(ev) == 10 and ev[0].kind == "exit" and ev[0].at == T0 + 32 * M
@@ -110,14 +110,14 @@ def test_monitoring_summary_changes_on_entry_and_exit(client, place):
     html = client.get("/").text
     assert 'id="mon-summary"' in html and 'hx-get="/monitoring/summary"' in html and 'hx-trigger="every 3s"' in html
     assert "Свободно: 5 из 5" in html and html.split('id="mon-summary"', 1)[1].count("Нет данных") == 2
-    vid = add_visit(place, entry=T0, status="active")
+    sid = add_session(place, entry=T0, status="active")
     frag = client.get("/monitoring/summary", headers=HX).text
     assert "<html" not in frag and "Свободно: 4 из 5" in frag
     active = frag.split('id="mon-active"', 1)[1].split("</ul>", 1)[0]
-    assert "191 AVO 02" in active and f'href="/sessions/{vid}"' in active and "05.12.2026 14:00:00" in active
+    assert "191 AVO 02" in active and f'href="/sessions/{sid}"' in active and "05.12.2026 14:00:00" in active
     events = frag.split('id="mon-events"', 1)[1].split("</ul>", 1)[0]
     assert events.count("Въезд") == 1 and "Выезд" not in events
-    close(vid, T0 + 20 * M)
+    close(sid, T0 + 20 * M)
     frag = client.get("/monitoring/summary", headers=HX).text
     assert "Свободно: 5 из 5" in frag
     assert "Нет данных" in frag.split('id="mon-active"', 1)[1].split("</ul>", 1)[0]
@@ -127,7 +127,7 @@ def test_monitoring_summary_changes_on_entry_and_exit(client, place):
 
 def test_monitoring_unrecognized_plate_and_no_zones(client, place):
     cid, zid = place
-    add_visit(place, entry=T0, status="active", plate=None, plate_status="unrecognized")
+    add_session(place, entry=T0, status="active", plate=None, plate_status="unrecognized")
     login(client)
     frag = client.get("/monitoring/summary", headers=HX).text
     assert "Номер не распознан" in frag.split('id="mon-active"', 1)[1]
@@ -135,18 +135,18 @@ def test_monitoring_unrecognized_plate_and_no_zones(client, place):
         s.get(Zone, zid).enabled = False
         s.commit()
     frag = client.get("/monitoring/summary", headers=HX).text
-    assert "Платные зоны не заданы" in frag and "Свободно:" not in frag
+    assert "Зоны не заданы" in frag and "Свободно:" not in frag
 
 
 def test_analytics_page_with_data(client, place, make_user, monkeypatch):
     monkeypatch.setattr("web.routes.pages.utcnow", lambda: T0 + 48 * H)  # данные теста — в прошлом
-    add_visit(place, entry=T0, real_sec=4500)  # 05.12: 100 ₸
-    add_visit(place, entry=T0 + 24 * H, real_sec=600)  # 06.12: бесплатная
+    add_session(place, entry=T0, real_sec=4500)  # 05.12: 100 ₸
+    add_session(place, entry=T0 + 24 * H, real_sec=600)  # 06.12: бесплатная
     make_user("rec", "pass-rec-1", "recipient")
     login(client, "rec", "pass-rec-1")
     html = client.get("/analytics?day=2026-12-05&from=2026-12-05&to=2026-12-06").text
     assert "Свободно: 5 из 5" in html and "Стоянок за период" in html and "Из них бесплатных: 1" in html
-    assert 'id="an-revenue-total">100 ₸<' in html and 'id="an-visits-total">2<' in html
+    assert 'id="an-revenue-total">100 ₸<' in html and 'id="an-sessions-total">2<' in html
     assert '"amounts": [100, 0]' in html and '"counts": [1, 1]' in html
     assert '"days": ["2026-12-05", "2026-12-06"]' in html
     occupancy = html.split("var occupancy = ", 1)[1].split(";", 1)[0]

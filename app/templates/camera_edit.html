@@ -6,7 +6,7 @@
   <div class="card border-0 shadow-sm">
     <div class="card-body">
       <h1 class="h5 mb-1">{{ cam.name }}</h1>
-      <p class="text-body-secondary small mb-4">{{ t('cam.id') }}: {{ cam.id }} · <code class="uv-source">{{ mask(cam.source_url) }}</code></p>
+      <p class="text-body-secondary small mb-4">{{ t('cam.id') }}: {{ cam.id }} · <code class="sp-source">{{ mask(cam.source_url) }}</code></p>
       <form method="post" action="/admin/cameras/{{ cam.id }}" novalidate>
         {% set f = form %}
         {% include "_camera_fields.html" %}

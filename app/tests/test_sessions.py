@@ -8,9 +8,9 @@ import pytest
 
 from core import db
 from core.config import data_dir
-from core.models import Camera, ZoneVisit, Zone
+from core.models import Camera, ParkingSession, Zone
 from worker.main import CameraTracking, Pipeline, assign_zones, load_zones
-from worker.visits import SAVE_STATE_SEC, ZoneMachine, frame_path
+from worker.sessions import SAVE_STATE_SEC, ZoneMachine, frame_path
 from worker.tracker import Track, VehicleTracker, ZoneChecker, iou, match_tracks
 from worker.detector import Detection
 
@@ -53,12 +53,12 @@ def run(m: ZoneMachine, start: float, end: float, inside=None, outside=(), setti
 
 def rows():
     with db.session() as s:
-        return list(s.query(ZoneVisit).order_by(ZoneVisit.id))
+        return list(s.query(ParkingSession).order_by(ParkingSession.id))
 
 
 # --- сценарии плана (этап 5) ---
 
-def test_drive_by_creates_no_visit(machine):
+def test_drive_by_creates_no_session(machine):
     run(machine, 0, 6, {1: BOX})  # 6 с в зоне — меньше подтверждения въезда
     run(machine, 6, 40, outside={1})
     assert rows() == [] and machine.candidates == {}
@@ -78,7 +78,7 @@ def test_normal_parking(machine):
     (r,) = rows()
     assert r.status == "closed"
     assert r.exit_at == at(59.5)  # последний кадр в зоне
-    assert machine.visits == []
+    assert machine.sessions == []
 
 
 def test_detection_gap_does_not_interrupt_entry(machine):
@@ -105,7 +105,7 @@ def test_occlusion_relinks_by_iou(machine):
     run(machine, 35, 70, {2: shifted})  # новый трек на том же месте
     (r,) = rows()
     assert r.status == "active"
-    assert machine.visits[0].track_id == 2
+    assert machine.sessions[0].track_id == 2
     run(machine, 70, 95, outside={2})
     (r,) = rows()
     assert r.status == "closed" and r.exit_at == at(69.5)
@@ -129,10 +129,10 @@ def test_same_track_returns_before_exit_confirm(machine):
     run(machine, 40, 60, {1: BOX})  # тот же трек снова в зоне
     (r,) = rows()
     assert r.status == "active"
-    assert machine.visits[0].parked
+    assert machine.sessions[0].parked
 
 
-def test_closed_track_can_open_new_visit(machine):
+def test_closed_track_can_open_new_session(machine):
     run(machine, 0, 30, {1: BOX})
     run(machine, 30, 52, outside={1})
     assert rows()[0].status == "closed"
@@ -146,10 +146,10 @@ def test_restart_does_not_duplicate(zone_ids):
     m.save("Asia/Almaty")
     # перезапуск worker: новый автомат, трекер начинает номера заново
     m2 = ZoneMachine(*zone_ids)
-    assert len(m2.visits) == 1 and m2.visits[0].track_id is None
+    assert len(m2.sessions) == 1 and m2.sessions[0].track_id is None
     run(m2, 31, 60, {1: (502.0, 301.0, 701.0, 452.0)})
     (r,) = rows()
-    assert r.status == "active" and m2.visits[0].track_id == 1 and m2.candidates == {}
+    assert r.status == "active" and m2.sessions[0].track_id == 1 and m2.candidates == {}
 
 
 def test_restart_after_long_downtime_keeps_parked_car(zone_ids):
@@ -201,7 +201,7 @@ def test_entry_and_exit_frames_have_stamp(machine):
     assert (edge[:, 2] > 180).all() and (edge[:, 1] < 80).all()  # красная рамка машины
 
 
-def test_free_places_follow_visits(machine, zone_ids):
+def test_free_places_follow_sessions(machine, zone_ids):
     cid, zid = zone_ids
     run(machine, 0, 10.5, {1: BOX})
     with db.session() as s:
@@ -331,7 +331,7 @@ def test_pipeline_opens_and_restores_after_offline(zone_ids):
         p.process_camera(cid, src)
     (r,) = rows()
     assert r.status == "active"
-    assert p.tracking[cid].machines[zid].visits[0].parked
+    assert p.tracking[cid].machines[zid].sessions[0].parked
     assert (data_dir() / "live" / f"cam{cid}.jpg").is_file()
 
 
@@ -351,7 +351,7 @@ def _set_zone_enabled(zid, enabled):
         s.commit()
 
 
-def test_zone_deleted_while_car_parked_closes_visit(zone_ids):
+def test_zone_deleted_while_car_parked_closes_session(zone_ids):
     cid, zid = zone_ids
     p = Pipeline(lambda frame: [Detection(*BOX, 0.9, "car")])
     p.settings = dict(SETTINGS, enter_confirm_sec=3, exit_confirm_sec=2)
@@ -374,10 +374,10 @@ def test_zone_deleted_while_car_parked_closes_visit(zone_ids):
     assert len(rows()) == 1
 
 
-def test_zone_deleted_while_worker_stopped_closes_visit(zone_ids):
+def test_zone_deleted_while_worker_stopped_closes_session(zone_ids):
     cid, zid = zone_ids
     with db.session() as s:
-        s.add(ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40),
+        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40),
                              exit_frame_path="frames/2026/12/05/s000001_exit.jpg"))
         s.commit()
     _set_zone_enabled(zid, False)
@@ -386,10 +386,10 @@ def test_zone_deleted_while_worker_stopped_closes_visit(zone_ids):
     assert (r.status, r.exit_at, r.exit_frame_path) == ("closed", at(40), "frames/2026/12/05/s000001_exit.jpg")
 
 
-def test_active_visit_of_enabled_zone_is_kept_on_reload(zone_ids):
+def test_active_session_of_enabled_zone_is_kept_on_reload(zone_ids):
     cid, zid = zone_ids
     with db.session() as s:
-        s.add(ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40)))
+        s.add(ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=at(0), last_seen_at=at(40)))
         s.commit()
     Pipeline(lambda frame: []).reload_zones()
     assert rows()[0].status == "active"

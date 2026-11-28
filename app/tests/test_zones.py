@@ -9,9 +9,9 @@ import pytest
 
 from conftest import login
 from core import db
-from core.models import Camera, ZoneVisit, Zone, utcnow
+from core.models import Camera, ParkingSession, Zone, utcnow
 from web.routes.zones import parse_capacity, parse_polygon
-from worker.live_frame import ZONE_COLORS, draw_detections, draw_zones, zone_pixels
+from worker.live_frame import ZONE_COLOR, draw_detections, draw_zones, zone_pixels
 from worker.main import ZONES_RELOAD_SEC, Pipeline, ZoneConfig, load_zones
 
 SQUARE = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.6], [0.1, 0.6]]
@@ -125,7 +125,7 @@ def test_delete_zone_is_soft(client):
     r = client.post(f"/admin/zones/{zid}/delete", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/admin/zones?camera={cid}"
     assert _zones() == []
-    assert _zones(include_disabled=True)[0].enabled is False  # запись осталась для старых визитов
+    assert _zones(include_disabled=True)[0].enabled is False  # запись осталась для старых сессий
     assert "Зона A" not in client.get(f"/admin/zones?camera={cid}").text
     # удалённую зону нельзя изменить и удалить повторно
     assert client.post(f"/admin/zones/{zid}", data={"name": "X", "capacity": "1",
@@ -164,7 +164,7 @@ def test_zone_data_is_escaped(client):
     page = client.get(f"/admin/zones?camera={cid}&zone={first}").text
     assert '<script>alert("x")</script>' not in page
     # JSON в атрибуте: кавычки экранированы, атрибут не обрывается
-    assert 'data-others="[{&#34;kind&#34;: &#34;paid&#34;, &#34;polygon&#34;: [[0.1, 0.1]' in page
+    assert 'data-others="[{&#34;polygon&#34;: [[0.1, 0.1]' in page
 
 
 def test_zones_admin_only(client, make_user):
@@ -186,22 +186,6 @@ def test_editor_script_served(client):
     assert r.status_code == 200 and "contextmenu" in r.text and "dblclick" in r.text
 
 
-def test_own_static_files_linked_with_content_fingerprint(client):
-    import hashlib
-    import re
-
-    from core.config import APP_DIR
-
-    login(client)
-    cid = _camera()
-    html = client.get(f"/admin/zones?camera_id={cid}").text
-    for path in ("css/app.css", "zone_editor.js"):
-        digest = hashlib.sha256((APP_DIR / "static" / path).read_bytes()).hexdigest()[:10]
-        assert f"/static/{path}?v={digest}" in html
-        assert client.get(f"/static/{path}?v={digest}").status_code == 200
-    assert not re.search(r'/static/(css/app\.css|zone_editor\.js)"', html)
-
-
 # --- worker ---
 
 def _db_zone(cid, capacity=4, enabled=True, polygon=SQUARE) -> int:
@@ -218,7 +202,7 @@ def test_load_zones_counts_free_places():
     _db_zone(cid, enabled=False)
     with db.session() as s:
         for status in ("active", "active", "closed"):
-            s.add(ZoneVisit(zone_id=zid, camera_id=cid, status=status, entry_at=utcnow()))
+            s.add(ParkingSession(zone_id=zid, camera_id=cid, status=status, entry_at=utcnow()))
         s.commit()
     with db.session() as s:
         zones = load_zones(s)
@@ -232,7 +216,7 @@ def test_load_zones_free_never_negative():
     cid = _camera()
     zid = _db_zone(cid, capacity=1)
     with db.session() as s:
-        s.add_all([ZoneVisit(zone_id=zid, camera_id=cid, status="active", entry_at=utcnow()) for _ in range(3)])
+        s.add_all([ParkingSession(zone_id=zid, camera_id=cid, status="active", entry_at=utcnow()) for _ in range(3)])
         s.commit()
     with db.session() as s:
         assert load_zones(s)[cid][0].free == 0
@@ -292,7 +276,7 @@ def test_draw_zones_marks_only_inside():
     assert inside.any() and not outside.any()
     # заливка — в цвете зоны (зелёный канал преобладает)
     assert inside[1] > inside[0] and inside[1] > inside[2]
-    assert ZONE_COLORS["paid"][1] == max(ZONE_COLORS["paid"])
+    assert ZONE_COLOR[1] == max(ZONE_COLOR)
 
 
 def test_draw_detections_keeps_source_frame():

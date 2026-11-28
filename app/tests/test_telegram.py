@@ -11,9 +11,9 @@ import pytest
 
 from core import db
 from core.config import MaskRtspFilter, data_dir
-from core.models import Delivery, ZoneVisit, Setting
+from core.models import Delivery, ParkingSession, Setting
 from conftest import login
-from test_journal import HX, T0, add_delivery, add_visit, place  # noqa: F401 (фикстура)
+from test_journal import HX, T0, add_delivery, add_session, place  # noqa: F401 (фикстура)
 from web import telegram_sender as tg
 
 TOKEN = "123456:TESTtoken_abcdefghijklmnopqrstuvwxyz"
@@ -64,61 +64,61 @@ def fields(request: httpx.Request) -> dict:
     return out
 
 
-def write_frames(visit_id: int, which=("entry", "exit")) -> None:
+def write_frames(session_id: int, which=("entry", "exit")) -> None:
     with db.session() as s:
-        row = s.get(ZoneVisit, visit_id)
+        row = s.get(ParkingSession, session_id)
     for kind in which:
         path = data_dir() / getattr(row, f"{kind}_frame_path")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(b"\xff\xd8" + kind.encode())
 
 
-def delivery(visit_id: int) -> Delivery:
+def delivery(session_id: int) -> Delivery:
     with db.session() as s:
-        return s.query(Delivery).filter_by(visit_id=visit_id).one()
+        return s.query(Delivery).filter_by(session_id=session_id).one()
 
 
-def queue(visit_id: int, at=NOW, status="pending", attempts=0) -> None:
+def queue(session_id: int, at=NOW, status="pending", attempts=0) -> None:
     with db.session() as s:
-        s.add(Delivery(visit_id=visit_id, channel="telegram", status=status, attempts=attempts,
+        s.add(Delivery(session_id=session_id, channel="telegram", status=status, attempts=attempts,
                        next_attempt_at=at, created_at=at))
         s.commit()
 
 
-def row(visit_id: int) -> ZoneVisit:
+def row(session_id: int) -> ParkingSession:
     with db.session() as s:
-        return s.get(ZoneVisit, visit_id)
+        return s.get(ParkingSession, session_id)
 
 
 # --- текст записи (п. 4.2 ТЗ: 8 элементов вместе с кадрами) ---
 
 def test_record_text_all_elements(place):
-    vid = add_visit(place, real_sec=4715)  # 1 ч 18 мин 35 с, платно 1 ч 03 мин 35 с → 2 ч × 100
-    assert tg.record_text(row(vid), "Зона А", "ru", "Asia/Almaty") == (
+    sid = add_session(place, real_sec=4715)  # 1 ч 18 мин 35 с, платно 1 ч 03 мин 35 с → 2 ч × 100
+    assert tg.record_text(row(sid), "Зона А", "ru", "Asia/Almaty") == (
         "🅿️ Стоянка завершена\nНомер: 191 AVO 02\nЗона: Зона А\nВъезд: 05.12.2026 14:00:00\n"
         "Выезд: 05.12.2026 15:18:35\nДлительность: 1 ч 18 мин 35 с\nПлатное время: 1 ч 03 мин 35 с\nК оплате: 200 ₸")
 
 
 def test_record_text_demo_line_kazakh_and_unrecognized(place):
-    vid = add_visit(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
-    text = tg.record_text(row(vid), "Зона А", "kk", "Asia/Almaty")
+    sid = add_session(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
+    text = tg.record_text(row(sid), "Зона А", "kk", "Asia/Almaty")
     assert text.startswith("🅿️ Тұрақ аяқталды\nНөмір: танылмады\nАймақ: Зона А\nКіру: 05.12.2026 14:00:00")
     assert "Ұзақтығы: 1 сағ 20 мин 00 с" in text and "Ақылы уақыт: 1 сағ 05 мин 00 с" in text and "Төлеуге: 200 ₸" in text
     assert text.endswith("⚠️ Демо-режим: жеделдетілген уақыт ×60")
 
 
 def test_record_text_unrecognized_russian_has_no_repeated_word(place):
-    vid = add_visit(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
-    text = tg.record_text(row(vid), "Зона А", "ru", "Asia/Almaty")
+    sid = add_session(place, real_sec=80, scale=60, plate=None, plate_status="unrecognized")
+    text = tg.record_text(row(sid), "Зона А", "ru", "Asia/Almaty")
     assert "\nНомер: не распознан\nЗона: Зона А\n" in text and text.count("Номер") == 1
 
 
 # --- отправка ---
 
 def test_album_sent_and_marked(place, enabled):
-    vid = add_visit(place)
-    write_frames(vid)
-    queue(vid)
+    sid = add_session(place)
+    write_frames(sid)
+    queue(sid)
     fake = FakeTelegram()
     assert tg.run_once(fake.client(), clock=lambda: NOW) == 1
     (req,) = fake.requests
@@ -129,16 +129,16 @@ def test_album_sent_and_marked(place, enabled):
     assert media[0]["caption"].startswith("🅿️ Стоянка завершена\nНомер: 191 AVO 02")
     assert "caption" not in media[1]  # подпись одна — иначе Telegram не покажет её под альбомом
     assert (f["entry"], f["exit"]) == (b"\xff\xd8entry", b"\xff\xd8exit")
-    d = delivery(vid)
+    d = delivery(sid)
     assert (d.status, d.attempts, d.sent_at, d.next_attempt_at) == ("sent", 0, NOW, None)
     assert tg.run_once(fake.client(), clock=lambda: NOW) == 0  # отправленная запись не уходит ещё раз
 
 
 def test_message_language_from_setting(place, enabled):
     set_settings(telegram_language="kk")
-    vid = add_visit(place)
-    write_frames(vid)
-    queue(vid)
+    sid = add_session(place)
+    write_frames(sid)
+    queue(sid)
     fake = FakeTelegram()
     tg.run_once(fake.client(), clock=lambda: NOW)
     media = json.loads(fields(fake.requests[0])["media"])
@@ -146,7 +146,7 @@ def test_message_language_from_setting(place, enabled):
 
 
 def test_missing_frame_files(place, enabled):
-    one, none = add_visit(place), add_visit(place, entry=T0 + timedelta(minutes=1))
+    one, none = add_session(place), add_session(place, entry=T0 + timedelta(minutes=1))
     write_frames(one, which=("entry",))
     queue(one)
     queue(none)
@@ -160,26 +160,26 @@ def test_missing_frame_files(place, enabled):
 
 
 def test_not_due_and_disabled_not_sent(place, enabled):
-    vid = add_visit(place)
-    queue(vid, at=NOW + timedelta(seconds=1))
+    sid = add_session(place)
+    queue(sid, at=NOW + timedelta(seconds=1))
     fake = FakeTelegram()
     assert tg.run_once(fake.client(), clock=lambda: NOW) == 0
     set_settings(telegram_enabled="false")
     assert tg.run_once(fake.client(), clock=lambda: NOW + timedelta(hours=1)) == 0
-    assert not fake.requests and delivery(vid).status == "pending"
+    assert not fake.requests and delivery(sid).status == "pending"
     set_settings(telegram_enabled="true")  # после включения запись уходит сама
     assert tg.run_once(fake.client(), clock=lambda: NOW + timedelta(hours=1)) == 1
-    assert delivery(vid).status == "sent"
+    assert delivery(sid).status == "sent"
 
 
 def test_retries_failed_after_five_then_every_five_minutes(place, enabled):
-    vid = add_visit(place)
-    queue(vid)
+    sid = add_session(place)
+    queue(sid)
     bad = FakeTelegram(401, {"ok": False, "error_code": 401, "description": "Unauthorized"})
     clock = NOW
     for attempt in range(1, 8):
         assert tg.run_once(bad.client(), clock=lambda: clock) == 1
-        d = delivery(vid)
+        d = delivery(sid)
         expected = ("pending", timedelta(seconds=30)) if attempt < 5 else ("failed", timedelta(minutes=5))
         assert (d.status, d.attempts, d.last_error) == (expected[0], attempt, "Unauthorized"), attempt
         assert d.next_attempt_at == clock + expected[1], attempt
@@ -190,53 +190,53 @@ def test_retries_failed_after_five_then_every_five_minutes(place, enabled):
     good = FakeTelegram()
     assert tg.run_once(good.client(), clock=lambda: clock) == 1
     assert str(good.requests[0].url).startswith("https://api.telegram.org/bot999:FIXEDtoken/")
-    d = delivery(vid)
+    d = delivery(sid)
     assert (d.status, d.attempts, d.sent_at, d.next_attempt_at) == ("sent", 7, clock, None)
 
 
 def test_network_error_text_has_no_token(place, enabled):
-    vid = add_visit(place)
-    queue(vid)
+    sid = add_session(place)
+    queue(sid)
 
     def boom(request):
         raise httpx.ConnectError(f"cannot reach {request.url}", request=request)
 
     tg.run_once(httpx.Client(transport=httpx.MockTransport(boom)), clock=lambda: NOW)
-    d = delivery(vid)
+    d = delivery(sid)
     assert d.attempts == 1 and d.last_error.startswith("ConnectError: cannot reach https://api.telegram.org/bot***/")
     assert TOKEN not in d.last_error and "TESTtoken" not in d.last_error
 
 
 def test_long_error_cut_to_300(place, enabled):
-    vid = add_visit(place)
-    queue(vid)
+    sid = add_session(place)
+    queue(sid)
     tg.run_once(FakeTelegram(400, {"ok": False, "description": "x" * 1000}).client(), clock=lambda: NOW)
-    assert len(delivery(vid).last_error) == 300
+    assert len(delivery(sid).last_error) == 300
 
 
 def test_enabled_without_token_is_a_failed_attempt(place):
     set_settings(telegram_enabled="true", telegram_chat_id="42")
-    vid = add_visit(place)
-    queue(vid)
+    sid = add_session(place)
+    queue(sid)
     fake = FakeTelegram()
     tg.run_once(fake.client(), clock=lambda: NOW)
-    assert not fake.requests and delivery(vid).last_error == "bot token or chat ID is not set"
+    assert not fake.requests and delivery(sid).last_error == "bot token or chat ID is not set"
 
 
 def test_requeue_during_attempt_keeps_queue(place, enabled):
     """Нажали «Отправить повторно», пока шла попытка: результат попытки не затирает очередь (ARCHITECTURE 5)."""
-    vid = add_visit(place)
-    queue(vid, attempts=3)
+    sid = add_session(place)
+    queue(sid, attempts=3)
 
     def requeue(_request):
         with db.session() as s:
-            d = s.query(Delivery).filter_by(visit_id=vid).one()
+            d = s.query(Delivery).filter_by(session_id=sid).one()
             d.status, d.attempts, d.next_attempt_at = "pending", 0, NOW + timedelta(seconds=1)
             s.commit()
 
     tg.run_once(FakeTelegram(500, {"ok": False, "description": "Internal"}, on_request=requeue).client(),
                 clock=lambda: NOW)
-    d = delivery(vid)
+    d = delivery(sid)
     assert (d.status, d.attempts, d.next_attempt_at) == ("pending", 0, NOW + timedelta(seconds=1))
 
 
@@ -250,18 +250,18 @@ def test_token_masks():
 # --- «Отправить повторно» и история отправки ---
 
 def test_card_delivery_history(client, place):
-    pending = add_visit(place)
+    pending = add_session(place)
     with db.session() as s:
-        s.add(Delivery(visit_id=pending, channel="telegram", status="failed", attempts=6,
+        s.add(Delivery(session_id=pending, channel="telegram", status="failed", attempts=6,
                        last_error="Unauthorized", next_attempt_at=T0 + timedelta(hours=3), created_at=T0))
         s.commit()
-    sent = add_visit(place)
+    sent = add_session(place)
     with db.session() as s:
-        s.add(Delivery(visit_id=sent, channel="telegram", status="sent", attempts=0, last_error="Unauthorized",
+        s.add(Delivery(session_id=sent, channel="telegram", status="sent", attempts=0, last_error="Unauthorized",
                        sent_at=T0 + timedelta(hours=2), created_at=T0))
         s.commit()
-    none = add_visit(place)
-    active = add_visit(place, status="active")
+    none = add_session(place)
+    active = add_session(place, status="active")
     login(client)
     html = client.get(f"/sessions/{pending}").text.split("История отправки", 1)[1]
     for text in ("Ошибка отправки", "Попыток: 6", "Последняя ошибка: Unauthorized", "Следующая попытка: 05.12.2026 17:00:00"):
@@ -273,49 +273,49 @@ def test_card_delivery_history(client, place):
 
 
 def test_resend_from_card_any_status(client, place):
-    vid = add_visit(place)
-    add_delivery(vid, "sent")
+    sid = add_session(place)
+    add_delivery(sid, "sent")
     login(client)
-    assert 'action="/sessions/%d/resend"' % vid in client.get(f"/sessions/{vid}").text
-    r = client.post(f"/sessions/{vid}/resend", follow_redirects=False)
-    assert r.status_code == 303 and r.headers["location"] == f"/sessions/{vid}?queued=1"
-    d = delivery(vid)
+    assert 'action="/sessions/%d/resend"' % sid in client.get(f"/sessions/{sid}").text
+    r = client.post(f"/sessions/{sid}/resend", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"] == f"/sessions/{sid}?queued=1"
+    d = delivery(sid)
     assert (d.status, d.attempts) == ("pending", 0) and d.next_attempt_at is not None
     assert "Запись поставлена в очередь на отправку" in client.get(r.headers["location"]).text
 
 
 def test_resend_from_journal_htmx(client, place, enabled):
-    vid = add_visit(place)
-    add_delivery(vid, "failed")
-    active = add_visit(place, status="active", entry=T0 + timedelta(hours=1))
+    sid = add_session(place)
+    add_delivery(sid, "failed")
+    active = add_session(place, status="active", entry=T0 + timedelta(hours=1))
     login(client)
     html = client.get("/journal").text
-    assert f'hx-post="/sessions/{vid}/resend"' in html and f'hx-post="/sessions/{active}/resend"' not in html
-    r = client.post(f"/sessions/{vid}/resend", headers=HX)
+    assert f'hx-post="/sessions/{sid}/resend"' in html and f'hx-post="/sessions/{active}/resend"' not in html
+    r = client.post(f"/sessions/{sid}/resend", headers=HX)
     assert r.status_code == 200 and "<html" not in r.text
     assert "Ожидает отправки" in r.text and "Запись поставлена в очередь на отправку" in r.text
-    assert f'hx-post="/sessions/{vid}/resend"' in r.text  # кнопка остаётся в ячейке
-    write_frames(vid)
+    assert f'hx-post="/sessions/{sid}/resend"' in r.text  # кнопка остаётся в ячейке
+    write_frames(sid)
     fake = FakeTelegram()
-    assert tg.run_once(fake.client()) == 1 and delivery(vid).status == "sent"  # уходит на ближайшем обходе
+    assert tg.run_once(fake.client()) == 1 and delivery(sid).status == "sent"  # уходит на ближайшем обходе
 
 
 def test_resend_creates_record_when_none(client, place):
-    vid = add_visit(place)
+    sid = add_session(place)
     login(client)
-    client.post(f"/sessions/{vid}/resend")
-    d = delivery(vid)
+    client.post(f"/sessions/{sid}/resend")
+    d = delivery(sid)
     assert (d.channel, d.status, d.attempts) == ("telegram", "pending", 0)
 
 
 def test_resend_rules(client, place, make_user):
-    vid, active = add_visit(place), add_visit(place, status="active")
+    sid, active = add_session(place), add_session(place, status="active")
     login(client)
     assert client.post(f"/sessions/{active}/resend").status_code == 409
     assert client.post("/sessions/999/resend").status_code == 404
     make_user("rcp1", "pass-rcp-1", "recipient")
     login(client, "rcp1", "pass-rcp-1")
-    assert client.post(f"/sessions/{vid}/resend").status_code == 403
-    assert "Отправить повторно" not in client.get(f"/sessions/{vid}").text
+    assert client.post(f"/sessions/{sid}/resend").status_code == 403
+    assert "Отправить повторно" not in client.get(f"/sessions/{sid}").text
     with db.session() as s:
         assert s.query(Delivery).count() == 0

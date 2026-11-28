@@ -2,7 +2,7 @@ import os
 import tempfile
 
 # Тесты никогда не трогают /data: своя временная папка и тестовые секреты.
-os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="uv-test-")
+os.environ["DATA_DIR"] = tempfile.mkdtemp(prefix="sp-test-")
 os.environ["SECRET_KEY"] = "test-secret-key-0123456789abcdef0123456789"
 os.environ["ADMIN_USERNAME"] = "admin"
 os.environ["ADMIN_PASSWORD"] = "test-admin-pass"

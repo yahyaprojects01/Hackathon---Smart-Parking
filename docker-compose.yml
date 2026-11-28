@@ -1,11 +1,9 @@
-# Ulytau Vision (ARCHITECTURE 1). Запуск: docker compose up -d --build
+# Smart Parking (ARCHITECTURE 1). Запуск: docker compose up -d --build
 # Профиль demo добавляет эмулятор камеры и публичную ссылку для жюри: docker compose --profile demo up -d
-
-name: ulytau-vision
 
 x-app: &app
   build: ./app
-  image: ulytau-vision:latest
+  image: smart-parking:latest
   volumes:
     - ./data:/data
   restart: unless-stopped

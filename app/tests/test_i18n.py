@@ -32,7 +32,7 @@ def test_translate_with_params_and_fallbacks():
 
 
 TEMPLATE_KEY = re.compile(r"t\(\s*['\"]([a-z0-9_]+\.[a-z0-9_]+)['\"]")
-CODE_KEY = re.compile(r"['\"]((?:nav|login|common|role|set|journal|plate|delivery|rec|xlsx|visit|ch|tg|users|cabinet)\.(?!html['\"])[a-z0-9_]+)['\"]")
+CODE_KEY = re.compile(r"['\"]((?:nav|login|common|role|set|journal|plate|delivery|rec|xlsx|session|ch|tg|users|cabinet)\.(?!html['\"])[a-z0-9_]+)['\"]")
 
 
 def test_every_used_key_exists():

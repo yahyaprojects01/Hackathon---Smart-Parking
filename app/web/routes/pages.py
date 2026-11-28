@@ -19,7 +19,7 @@ def _summary(s) -> dict:
     zones = analytics.free_places(s)
     return {
         "zones": zones,
-        "active": analytics.active_visits(s),
+        "active": analytics.active_sessions(s),
         "events": analytics.recent_events(s),
         "zone_names": zone_names(s),
     }

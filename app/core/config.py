@@ -65,14 +65,14 @@ class _StderrHandler(logging.StreamHandler):
 
 def setup_logging() -> None:
     root = logging.getLogger()
-    if getattr(root, "_ulytau_vision", False):
+    if getattr(root, "_smart_parking", False):
         return
     handler = _StderrHandler()
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     handler.addFilter(MaskRtspFilter())
     root.handlers = [handler]
     root.setLevel(logging.INFO)
-    root._ulytau_vision = True  # type: ignore[attr-defined]
+    root._smart_parking = True  # type: ignore[attr-defined]
     for name in ("uvicorn", "uvicorn.error", "uvicorn.access"):
         lg = logging.getLogger(name)
         lg.handlers = []

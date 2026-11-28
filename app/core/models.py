@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, select
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -16,7 +16,6 @@ class Base(DeclarativeBase):
 
 
 ROLES = ("admin", "operator", "recipient")
-ZONE_KINDS = ("paid", "no_stopping")  # платная парковка, запрет остановки (ARCHITECTURE 4)
 LANGUAGES = ("ru", "kk")
 
 
@@ -36,7 +35,6 @@ class Camera(Base):
     __tablename__ = "cameras"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
-    address: Mapped[str] = mapped_column(String, default="", server_default="", nullable=False)
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
     loop: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -51,16 +49,11 @@ class Zone(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     camera_id: Mapped[int] = mapped_column(ForeignKey("cameras.id"), nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
-    kind: Mapped[str] = mapped_column(String, default="paid", server_default="paid", nullable=False)
     polygon: Mapped[list] = mapped_column(JSON, nullable=False)
-    capacity: Mapped[int | None] = mapped_column(Integer)  # только у платной зоны
+    capacity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
-
-    @property
-    def paid(self) -> bool:
-        return self.kind == "paid"
 
 
 class Setting(Base):
@@ -83,8 +76,8 @@ class Recognition(Base):
     captured_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)
 
 
-class ZoneVisit(Base):
-    __tablename__ = "zone_visits"
+class ParkingSession(Base):
+    __tablename__ = "parking_sessions"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     zone_id: Mapped[int] = mapped_column(ForeignKey("zones.id"), nullable=False)
     camera_id: Mapped[int] = mapped_column(ForeignKey("cameras.id"), nullable=False)
@@ -107,22 +100,17 @@ class ZoneVisit(Base):
     corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     __table_args__ = (
-        Index("ix_visits_plate", "plate"),
-        Index("ix_visits_entry_at", "entry_at"),
-        Index("ix_visits_status", "status"),
-        Index("ix_visits_zone_status", "zone_id", "status"),
+        Index("ix_sessions_plate", "plate"),
+        Index("ix_sessions_entry_at", "entry_at"),
+        Index("ix_sessions_status", "status"),
+        Index("ix_sessions_zone_status", "zone_id", "status"),
     )
-
-
-def in_paid_zone():
-    """Условие запроса: визит платной зоны — стоянка (личный кабинет, аналитика, мониторинг, выгрузка)."""
-    return ZoneVisit.zone_id.in_(select(Zone.id).where(Zone.kind == "paid"))
 
 
 class Delivery(Base):
     __tablename__ = "deliveries"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    visit_id: Mapped[int] = mapped_column(ForeignKey("zone_visits.id"), nullable=False, index=True)
+    session_id: Mapped[int] = mapped_column(ForeignKey("parking_sessions.id"), nullable=False, index=True)
     channel: Mapped[str] = mapped_column(String, default="telegram", nullable=False)
     status: Mapped[str] = mapped_column(String, default="pending", nullable=False)
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)

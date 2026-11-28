@@ -9,7 +9,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from core.i18n import translate
-from core.models import ZoneVisit
+from core.models import ParkingSession
 from core.plates import format_plate
 from core.timeutil import fmt_datetime, fmt_duration, to_local
 
@@ -47,7 +47,7 @@ def _cell_time(value: datetime, tz: str) -> datetime:
     return to_local(value, tz).replace(tzinfo=None, microsecond=0)
 
 
-def _period(rows: list[ZoneVisit], date_from: date | None, date_to: date | None, now: datetime, tz: str):
+def _period(rows: list[ParkingSession], date_from: date | None, date_to: date | None, now: datetime, tz: str):
     """Даты периода для шапки: из фильтра; если не задана — по датам въезда строк; строк нет — дата формирования."""
     days = sorted(to_local(r.entry_at, tz).date() for r in rows)
     today = to_local(now, tz).date()
@@ -56,7 +56,7 @@ def _period(rows: list[ZoneVisit], date_from: date | None, date_to: date | None,
     return start.strftime(DATE_FORMAT), end.strftime(DATE_FORMAT)
 
 
-def build_journal_xlsx(rows: list[ZoneVisit], zones: dict[int, str], delivery: dict[int, str | None],
+def build_journal_xlsx(rows: list[ParkingSession], zones: dict[int, str], delivery: dict[int, str | None],
                        lang: str, tz: str, date_from: date | None, date_to: date | None, now: datetime) -> bytes:
     t = partial(translate, lang)
     wb = Workbook()

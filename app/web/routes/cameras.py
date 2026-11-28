@@ -22,7 +22,6 @@ router = APIRouter(prefix="/admin/cameras")
 admin_only = require("admin")
 
 NAME_MAX = 100
-ADDRESS_MAX = 200
 
 
 def _cameras() -> list[Camera]:
@@ -40,7 +39,7 @@ def _page(request: Request, form: dict | None = None, errors: dict | None = None
 
 
 def _edit_page(request: Request, cam: Camera, form: dict | None = None, errors: dict | None = None, status_code=200):
-    form = form or {"name": cam.name, "address": cam.address, "loop": cam.loop, "enabled": cam.enabled}
+    form = form or {"name": cam.name, "loop": cam.loop, "enabled": cam.enabled}
     return render(
         request,
         "camera_edit.html",
@@ -69,21 +68,18 @@ def cameras_page(request: Request, user: User = Depends(admin_only)):
 def camera_add(
     request: Request,
     name: str = Form(""),
-    address: str = Form(""),
     source: str = Form(""),
     loop: str | None = Form(None),
     enabled: str | None = Form(None),
     user: User = Depends(admin_only),
 ):
     name, source = name.strip()[:NAME_MAX], source.strip()
-    form = {"name": name, "address": address.strip()[:ADDRESS_MAX], "loop": loop is not None,
-            "enabled": enabled is not None}
+    form = {"name": name, "loop": loop is not None, "enabled": enabled is not None}
     errors = _validate(name, source, source_required=True)
     if errors:
         return _page(request, form, errors, status_code=400)
     with session() as s:
-        cam = Camera(name=name, address=form["address"], source_url=source, loop=form["loop"],
-                     enabled=form["enabled"], status="offline")
+        cam = Camera(name=name, source_url=source, loop=form["loop"], enabled=form["enabled"], status="offline")
         s.add(cam)
         s.commit()
         log.info("camera %d added by %s: %s", cam.id, user.username, mask_source_ui(source))
@@ -108,7 +104,6 @@ def camera_save(
     request: Request,
     camera_id: PathId,
     name: str = Form(""),
-    address: str = Form(""),
     source: str = Form(""),
     loop: str | None = Form(None),
     enabled: str | None = Form(None),
@@ -116,14 +111,13 @@ def camera_save(
 ):
     cam = _get(camera_id)
     name, source = name.strip()[:NAME_MAX], source.strip()
-    form = {"name": name, "address": address.strip()[:ADDRESS_MAX], "loop": loop is not None,
-            "enabled": enabled is not None}
+    form = {"name": name, "loop": loop is not None, "enabled": enabled is not None}
     errors = _validate(name, source, source_required=False)
     if errors:
         return _edit_page(request, cam, form, errors, status_code=400)
     with session() as s:
         cam = s.get(Camera, camera_id)
-        cam.name, cam.address, cam.loop, cam.enabled = name, form["address"], form["loop"], form["enabled"]
+        cam.name, cam.loop, cam.enabled = name, form["loop"], form["enabled"]
         if source:
             cam.source_url = source
         s.commit()

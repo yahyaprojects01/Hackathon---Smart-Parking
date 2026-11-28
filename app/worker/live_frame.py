@@ -16,10 +16,7 @@ from worker.detector import Detection
 
 JPEG_QUALITY = 80
 VEHICLE_COLOR = (255, 170, 0)  # BGR, голубой
-ZONE_COLORS = {  # BGR, по типу зоны (ARCHITECTURE 6.6)
-    "paid": (120, 220, 40),  # зелёный
-    "no_stopping": (60, 40, 235),  # красный
-}
+ZONE_COLOR = (120, 220, 40)  # BGR, зелёный
 ZONE_FILL_ALPHA = 0.22
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 
@@ -57,29 +54,22 @@ def zone_pixels(polygon, width: int, height: int) -> np.ndarray:
     return np.round(pts).astype(np.int32)
 
 
-def zone_color(kind: str) -> tuple:
-    return ZONE_COLORS.get(kind, ZONE_COLORS["paid"])
-
-
 def draw_zones(image: np.ndarray, zones) -> None:
-    """Полигоны зон с полупрозрачной заливкой цвета их типа и счётчик свободных мест `3/10`
-    у платных зон (рисует на месте)."""
+    """Полигоны зон с полупрозрачной заливкой и счётчик свободных мест `3/10` (рисует на месте)."""
     if not zones:
         return
     h, w = image.shape[:2]
     scale = _scale(image)
     polys = [zone_pixels(z.polygon, w, h) for z in zones]
-    colors = [zone_color(z.kind) for z in zones]
     overlay = image.copy()
-    for pts, color in zip(polys, colors):
-        cv2.fillPoly(overlay, [pts], color)
+    for pts in polys:
+        cv2.fillPoly(overlay, [pts], ZONE_COLOR)
     cv2.addWeighted(overlay, ZONE_FILL_ALPHA, image, 1 - ZONE_FILL_ALPHA, 0, dst=image)
     thickness = max(2, round(2 * scale))
-    for zone, pts, color in zip(zones, polys, colors):
-        cv2.polylines(image, [pts], True, color, thickness, cv2.LINE_AA)
-        if zone.free is not None:
-            top = pts[np.argmin(pts[:, 1])]
-            draw_label(image, f"{zone.free}/{zone.capacity}", int(top[0]), int(top[1]) - 4, color, scale)
+    for zone, pts in zip(zones, polys):
+        cv2.polylines(image, [pts], True, ZONE_COLOR, thickness, cv2.LINE_AA)
+        top = pts[np.argmin(pts[:, 1])]
+        draw_label(image, f"{zone.free}/{zone.capacity}", int(top[0]), int(top[1]) - 4, ZONE_COLOR, scale)
 
 
 def draw_detections(frame: np.ndarray, detections: list[Detection], zones=(), track_ids=None,

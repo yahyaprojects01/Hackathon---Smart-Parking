@@ -13,7 +13,7 @@ import pytest
 from core import db
 from core.config import data_dir
 from core.i18n import catalog
-from core.models import Camera, Delivery, ZoneVisit, Recognition, Setting, Zone
+from core.models import Camera, Delivery, ParkingSession, Recognition, Setting, Zone
 from conftest import login
 
 T0 = datetime(2026, 12, 5, 9, 0, 0)
@@ -61,19 +61,19 @@ def kk_data(make_user):
         s.add(zone)
         s.flush()
         rows = [
-            ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate="191AVO02", plate_status="recognized",
+            ParkingSession(zone_id=zone.id, camera_id=cam.id, plate="191AVO02", plate_status="recognized",
                            status="closed", entry_at=T0, last_seen_at=T0, exit_at=T0 + timedelta(seconds=80),
                            duration_sec=4800, paid_sec=3900, amount=200, tariff_per_hour=100, free_minutes=15,
                            time_scale=60),
-            ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate=None, plate_status="unrecognized",
+            ParkingSession(zone_id=zone.id, camera_id=cam.id, plate=None, plate_status="unrecognized",
                            status="closed", entry_at=T0, last_seen_at=T0, exit_at=T0 + timedelta(minutes=5),
                            duration_sec=300, paid_sec=0, amount=0, tariff_per_hour=100, free_minutes=15,
                            time_scale=1),
-            ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate="777AAA02", plate_status="corrected",
+            ParkingSession(zone_id=zone.id, camera_id=cam.id, plate="777AAA02", plate_status="corrected",
                            status="closed", entry_at=T0, last_seen_at=T0, exit_at=T0 + timedelta(minutes=5),
                            duration_sec=300, paid_sec=0, amount=0, tariff_per_hour=100, free_minutes=15,
                            time_scale=1),
-            ZoneVisit(zone_id=zone.id, camera_id=cam.id, plate="KR642LU", plate_status="recognized",
+            ParkingSession(zone_id=zone.id, camera_id=cam.id, plate="KR642LU", plate_status="recognized",
                            status="active", entry_at=T0 + timedelta(hours=1), last_seen_at=T0 + timedelta(hours=1)),
         ]
         s.add_all(rows)
@@ -82,7 +82,7 @@ def kk_data(make_user):
             row.entry_frame_path = f"frames/2026/12/05/s{row.id:06d}_entry.jpg"
             row.exit_frame_path = f"frames/2026/12/05/s{row.id:06d}_exit.jpg"
             status = ("sent", "failed", "pending")[i]
-            s.add(Delivery(visit_id=row.id, status=status, attempts=5 if status == "failed" else 1,
+            s.add(Delivery(session_id=row.id, status=status, attempts=5 if status == "failed" else 1,
                            last_error="HTTP 400" if status == "failed" else None,
                            sent_at=T0 if status == "sent" else None, next_attempt_at=T0))
         s.add(Recognition(camera_id=cam.id, track_uid="run-1", plate="191AVO02", plate_status="recognized",
@@ -194,7 +194,7 @@ def test_kk_success_messages_pages_and_fragments_have_no_russian(client, kk_data
 
     with db.session() as s:
         for k in range(60):
-            s.add(ZoneVisit(zone_id=1, camera_id=1, plate=f"{k:03d}AAA02", plate_status="recognized",
+            s.add(ParkingSession(zone_id=1, camera_id=1, plate=f"{k:03d}AAA02", plate_status="recognized",
                                  status="closed", entry_at=T0 - timedelta(minutes=k), last_seen_at=T0,
                                  exit_at=T0, duration_sec=60, paid_sec=0, amount=0, tariff_per_hour=100,
                                  free_minutes=15, time_scale=1))

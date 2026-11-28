@@ -99,7 +99,7 @@ class PlateResult:
 
 
 class Votes:
-    """Голоса за тексты номера: у трека — его прочтения, у визита — сумма треков."""
+    """Голоса за тексты номера: у трека — его прочтения, у стоянки — сумма треков."""
 
     def __init__(self):
         self.by_text: dict[str, Tally] = {}
@@ -318,7 +318,7 @@ class PlateTracks:
         self.camera_id = camera_id
         self.run_id = uuid.uuid4().hex[:8]
         self.tracks: dict[int, TrackPlate] = {}
-        self._uses: dict[int, int] = {}  # сколько раз ID трека начинал голоса (после закрытия визита — заново)
+        self._uses: dict[int, int] = {}  # сколько раз ID трека начинал голоса (после закрытия стоянки — заново)
         self._next_flush: datetime | None = None
 
     def _get(self, tid: int, now: datetime) -> TrackPlate:
@@ -336,7 +336,7 @@ class PlateTracks:
                 tp.last_seen = now
 
     def votes(self, tid: int, now: datetime) -> Votes:
-        """Голоса трека (общий объект: визит видит и следующие прочтения трека)."""
+        """Голоса трека (общий объект: стоянка видит и следующие прочтения трека)."""
         return self._get(tid, now).votes
 
     def peek(self, tid: int) -> Votes | None:
@@ -421,7 +421,7 @@ class PlateTracks:
         return row
 
     def open_record(self, s, tid: int, entry_frame_path: str, entry_at: datetime) -> int:
-        """Запись трека, открывшего визит, — в транзакции открытия визита. Без прочтений:
+        """Запись трека, открывшего стоянку, — в транзакции открытия стоянки. Без прочтений:
         reads_count = 0, «не распознан», кадр с автомобилем — кадр въезда."""
         tp = self._get(tid, entry_at)
         if tp.record_id is None:
@@ -462,7 +462,7 @@ class PlateTracks:
             self._safe_save(tp, now)
 
     def release(self, votes: list, now: datetime) -> None:
-        """Визит закрыт: треки с этими голосами завершаются (ARCHITECTURE 2.2). Если трекер отдаст
+        """Стоянка закрыта: треки с этими голосами завершаются (ARCHITECTURE 2.2). Если трекер отдаст
         тот же ID другой машине, её номер считается заново, а не наследует прочтения уехавшей."""
         for tid, tp in list(self.tracks.items()):
             if any(tp.votes is v for v in votes):

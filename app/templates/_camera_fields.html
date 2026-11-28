@@ -6,10 +6,6 @@
   {% if errors.name %}<div class="invalid-feedback">{{ t(errors.name) }}</div>{% endif %}
 </div>
 <div class="mb-3">
-  <label class="form-label" for="cam-address">{{ t('cam.address') }}</label>
-  <input class="form-control" id="cam-address" name="address" maxlength="200" value="{{ f.address or '' }}">
-</div>
-<div class="mb-3">
   <label class="form-label" for="cam-source">{{ t('cam.source') }}</label>
   <input class="form-control font-monospace {% if errors.source %}is-invalid{% endif %}" id="cam-source" name="source"
          type="password" autocomplete="off" spellcheck="false"

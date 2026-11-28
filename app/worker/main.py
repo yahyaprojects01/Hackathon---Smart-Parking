@@ -1,7 +1,7 @@
 """ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
 
 Потоки чтения камер, детекция машин с частотой process_fps, трекинг, чтение
-номеров (не больше одного за цикл), автомат визитов по зонам, живой кадр с зонами,
+номеров (не больше одного за цикл), автомат стоянок по зонам, живой кадр с зонами,
 рамками и номерами, чистый кадр для редактора зон, статус камер в БД.
 Настройки и камеры перечитываются из БД каждые 3 с, зоны — каждую секунду.
 """
@@ -16,12 +16,12 @@ from sqlalchemy import func, select
 
 from core.config import setup_logging
 from core.db import DEFAULT_SETTINGS, get_settings, init_db, session
-from core.models import Camera, ZoneVisit, Zone, utcnow
+from core.models import Camera, ParkingSession, Zone, utcnow
 from core.plates import format_plate
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
 from worker.plate_reader import RECOGNIZED, PlateReader, PlateTracks, read_candidates
-from worker.visits import ZoneMachine, close_visits_of_deleted_zones
+from worker.sessions import ZoneMachine, close_sessions_of_deleted_zones
 from worker.tracker import Track, VehicleTracker, ZoneChecker
 from worker.video_source import VideoSource
 
@@ -54,18 +54,17 @@ class ZoneConfig:
     id: int
     camera_id: int
     polygon: tuple  # ((x, y), …) в долях кадра 0..1
-    capacity: int | None  # только у платной зоны
-    free: int | None  # capacity − число активных стоянок, не меньше 0; у зоны запрета — None
-    kind: str = "paid"
+    capacity: int
+    free: int  # capacity − число активных стоянок, не меньше 0
 
 
 def load_zones(s) -> dict[int, list[ZoneConfig]]:
-    """Включённые зоны по камерам и свободные места в каждой платной (ARCHITECTURE 2.1, п. 8; 6.5)."""
+    """Включённые зоны по камерам и свободные места в каждой (ARCHITECTURE 6.5)."""
     active = dict(
         s.execute(
-            select(ZoneVisit.zone_id, func.count())
-            .where(ZoneVisit.status == "active")
-            .group_by(ZoneVisit.zone_id)
+            select(ParkingSession.zone_id, func.count())
+            .where(ParkingSession.status == "active")
+            .group_by(ParkingSession.zone_id)
         ).all()
     )
     zones: dict[int, list[ZoneConfig]] = {}
@@ -73,9 +72,8 @@ def load_zones(s) -> dict[int, list[ZoneConfig]]:
         if not z.polygon or len(z.polygon) < 3:
             continue
         polygon = tuple((float(x), float(y)) for x, y in z.polygon)
-        capacity = z.capacity if z.paid else None
-        free = max(0, (capacity or 0) - active.get(z.id, 0)) if z.paid else None
-        zones.setdefault(z.camera_id, []).append(ZoneConfig(z.id, z.camera_id, polygon, capacity, free, z.kind))
+        free = max(0, z.capacity - active.get(z.id, 0))
+        zones.setdefault(z.camera_id, []).append(ZoneConfig(z.id, z.camera_id, polygon, z.capacity, free))
     return zones
 
 
@@ -93,7 +91,7 @@ class CameraState:
 @dataclass
 class CameraTracking:
     """Трекер камеры, голоса номеров её треков и автоматы её зон. Создаётся на первом
-    кадре после запуска worker, включения камеры или возврата в сеть: открытые визиты
+    кадре после запуска worker, включения камеры или возврата в сеть: открытые стоянки
     загружаются из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
     tracker: VehicleTracker
     plates: PlateTracks
@@ -115,7 +113,7 @@ def assign_zones(tracks: list[Track], zones, checker: ZoneChecker, width: int, h
 class Pipeline:
     def __init__(self, detector, plate_reader=None):
         self.detector = detector
-        self.plate_reader = plate_reader  # None — без чтения номеров (тесты автомата визитов)
+        self.plate_reader = plate_reader  # None — без чтения номеров (тесты автомата стоянок)
         self.sources: dict[int, VideoSource] = {}
         self.states: dict[int, CameraState] = {}
         self.zones: dict[int, list[ZoneConfig]] = {}
@@ -175,18 +173,18 @@ class Pipeline:
     def reload_zones(self) -> None:
         with session() as s:
             self.zones = load_zones(s)
-        # удалённые зоны: открытые визиты закрываются как при выезде (ARCHITECTURE 2.2)
+        # удалённые зоны: открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)
         current = {z.id for zones in self.zones.values() for z in zones}
         for tracking in self.tracking.values():
             for zid in set(tracking.machines) - current:
                 tracking.machines.pop(zid).close_all(self.settings["timezone"], tracking.plates, utcnow())
         with session() as s:
-            close_visits_of_deleted_zones(s)
+            close_sessions_of_deleted_zones(s)
 
-    # --- трекинг и визиты ---
+    # --- трекинг и стоянки ---
 
     def suspend_tracking(self, cid: int) -> None:
-        """Камера выключена, не в сети или сменился трекер: состояние визитов — в БД, трекинг — заново."""
+        """Камера выключена, не в сети или сменился трекер: состояние стоянок — в БД, трекинг — заново."""
         tracking = self.tracking.pop(cid, None)
         if tracking is None:
             return
@@ -194,7 +192,7 @@ class Pipeline:
             try:
                 machine.save(self.settings["timezone"])
             except Exception:
-                log.exception("camera %d: could not save visit state", cid)
+                log.exception("camera %d: could not save session state", cid)
         tracking.plates.finish_all(utcnow())  # треки завершены: записи распознаваний — в БД
 
     def camera_tracking(self, cid: int) -> CameraTracking:
@@ -230,7 +228,7 @@ class Pipeline:
                                  self.settings["timezone"])
         return True
 
-    def update_visits(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> None:
+    def update_sessions(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> None:
         all_ids = {t.id for t in tracks}
         for z in self.zones.get(cid, ()):
             machine = tracking.machines.get(z.id)
@@ -242,13 +240,13 @@ class Pipeline:
 
     @staticmethod
     def plate_labels(tracking: CameraTracking, tracks: list[Track]) -> dict[int, str]:
-        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его визита."""
-        visit_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.visits
+        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его стоянки."""
+        session_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.sessions
                           if a.parked and a.plate}
         out = {}
         for t in tracks:
             res = tracking.plates.result(t.id)
-            plate = res.plate if res is not None and res.status == RECOGNIZED else visit_plates.get(t.id)
+            plate = res.plate if res is not None and res.status == RECOGNIZED else session_plates.get(t.id)
             if plate:
                 out[t.index] = format_plate(plate)
         return out
@@ -277,9 +275,9 @@ class Pipeline:
         tracking.plates.observe(frame.captured_at, tracks)
         read = allow_read and self.read_plate(cid, tracking, frame, tracks, in_zones)
         try:
-            self.update_visits(cid, tracking, frame, tracks, in_zones)
+            self.update_sessions(cid, tracking, frame, tracks, in_zones)
         except Exception:
-            log.exception("camera %d: visit update failed", cid)
+            log.exception("camera %d: session update failed", cid)
         tracking.plates.maintain(frame.captured_at)
         track_ids = {t.index: t.id for t in tracks}
         live = draw_detections(frame.image, detections, self.zones.get(cid, ()), track_ids,
@@ -346,7 +344,7 @@ class Pipeline:
             if src.is_alive():
                 src.join(max(0.1, deadline - time.monotonic()))
         for cid in list(self.tracking):
-            self.suspend_tracking(cid)  # последнее состояние визитов — в БД
+            self.suspend_tracking(cid)  # последнее состояние стоянок — в БД
         try:
             with session() as s:
                 for cam in s.scalars(select(Camera)):

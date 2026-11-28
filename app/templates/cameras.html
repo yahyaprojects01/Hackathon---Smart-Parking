@@ -24,8 +24,8 @@
           {% for cam in cameras %}
             <tr>
               <td class="fw-semibold">{{ cam.id }}</td>
-              <td>{{ cam.name }}{% if cam.address %}<div class="small text-body-secondary"><i class="bi bi-geo-alt"></i> {{ cam.address }}</div>{% endif %}</td>
-              <td><code class="uv-source">{{ mask(cam.source_url) }}</code></td>
+              <td>{{ cam.name }}</td>
+              <td><code class="sp-source">{{ mask(cam.source_url) }}</code></td>
               <td>
                 {% if cam.status == 'online' %}
                 <span class="badge text-bg-success"><i class="bi bi-broadcast"></i> {{ t('mon.camera_online') }}</span>

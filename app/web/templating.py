@@ -1,7 +1,6 @@
 """Шаблоны Jinja2: перевод `t()`, навигация по ролям, плашка демо-режима."""
 
-import hashlib
-from functools import cache, partial
+from functools import partial
 
 from fastapi import Request
 from fastapi.templating import Jinja2Templates
@@ -29,12 +28,6 @@ NAV_ADMIN = [
     ("nav.users", "/admin/users"),
 ]
 
-
-@cache
-def static_url(path: str) -> str:
-    """Адрес своего статического файла с отпечатком содержимого (ARCHITECTURE 6): после обновления браузер берёт новую версию."""
-    digest = hashlib.sha256((APP_DIR / "static" / path).read_bytes()).hexdigest()[:10]
-    return f"/static/{path}?v={digest}"
 
 def request_lang(request: Request) -> str:
     return normalize_lang(request.session.get("lang"))
@@ -71,7 +64,6 @@ def _context(request: Request) -> dict:
         "fmt_dt": partial(fmt_datetime, tz_name=settings["timezone"]),
         "fmt_dur": partial(fmt_duration, t=tr),
         "format_plate": format_plate,
-        "static_url": static_url,
     }
 
 

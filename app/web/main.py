@@ -47,7 +47,7 @@ def create_app(start_sender: bool = True) -> FastAPI:
     app.add_middleware(
         SessionMiddleware,
         secret_key=secret_key(),
-        session_cookie="uv_session",
+        session_cookie="sp_session",
         max_age=SESSION_MAX_AGE,
         same_site="lax",
     )
