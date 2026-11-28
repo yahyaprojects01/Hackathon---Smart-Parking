@@ -3,7 +3,7 @@
 from datetime import timedelta
 
 from conftest import login
-from test_journal import HX, T0, add_session, place, rows_html  # noqa: F401 (фикстура)
+from test_journal import HX, T0, add_visit, place, rows_html  # noqa: F401 (фикстура)
 
 
 def recipient(client, make_user):
@@ -11,9 +11,9 @@ def recipient(client, make_user):
     login(client, "rec", "pass-rec-1")
 
 
-def test_only_closed_sessions_with_columns(client, place, make_user):
-    add_session(place, real_sec=4500)  # 1 ч 15 мин: платно 1 ч → 100 ₸
-    add_session(place, entry=T0 + timedelta(hours=2), plate="777AAA02", status="active")
+def test_only_closed_visits_with_columns(client, place, make_user):
+    add_visit(place, real_sec=4500)  # 1 ч 15 мин: платно 1 ч → 100 ₸
+    add_visit(place, entry=T0 + timedelta(hours=2), plate="777AAA02", status="active")
     recipient(client, make_user)
     html = client.get("/cabinet").text
     rows = rows_html(html)
@@ -28,8 +28,8 @@ def test_only_closed_sessions_with_columns(client, place, make_user):
 
 def test_totals_for_whole_period_not_page(client, place, make_user):
     for k in range(51):
-        add_session(place, entry=T0 + timedelta(minutes=k), real_sec=600)  # бесплатные
-    add_session(place, entry=T0 + timedelta(hours=3), real_sec=7200)  # 2 ч: платно 1 ч 45 мин → 200 ₸
+        add_visit(place, entry=T0 + timedelta(minutes=k), real_sec=600)  # бесплатные
+    add_visit(place, entry=T0 + timedelta(hours=3), real_sec=7200)  # 2 ч: платно 1 ч 45 мин → 200 ₸
     recipient(client, make_user)
     html = client.get("/cabinet").text
     assert rows_html(html).count("<tr>") == 50 and "Страница 1 из 2" in html
@@ -39,9 +39,9 @@ def test_totals_for_whole_period_not_page(client, place, make_user):
 
 
 def test_period_filter_by_entry_date_and_htmx(client, place, make_user):
-    add_session(place, entry=T0, real_sec=4500)  # 05.12 → 100 ₸
-    add_session(place, entry=T0 + timedelta(days=1), real_sec=7200, plate="555BBB02")  # 06.12 → 200 ₸
-    add_session(place, entry=T0 - timedelta(hours=14, minutes=1), plate="111CCC02")  # 04.12 23:59 по Алматы
+    add_visit(place, entry=T0, real_sec=4500)  # 05.12 → 100 ₸
+    add_visit(place, entry=T0 + timedelta(days=1), real_sec=7200, plate="555BBB02")  # 06.12 → 200 ₸
+    add_visit(place, entry=T0 - timedelta(hours=14, minutes=1), plate="111CCC02")  # 04.12 23:59 по Алматы
     recipient(client, make_user)
     r = client.get("/cabinet?from=2026-12-05&to=2026-12-05", headers=HX)
     assert r.headers["HX-Push-Url"] == "/cabinet?from=2026-12-05&to=2026-12-05"
@@ -64,14 +64,14 @@ def test_access(client, place, make_user):
 
 
 def test_recipient_card_back_to_cabinet(client, place, make_user):
-    sid = add_session(place)
+    sid = add_visit(place)
     recipient(client, make_user)
     html = client.get(f"/sessions/{sid}").text
     assert 'href="/cabinet"' in html and "Исправить номер" not in html and "Отправить повторно" not in html
 
 
 def test_kazakh_cabinet(client, place, make_user):
-    add_session(place)
+    add_visit(place)
     recipient(client, make_user)
     client.get("/lang/kk")
     html = client.get("/cabinet").text

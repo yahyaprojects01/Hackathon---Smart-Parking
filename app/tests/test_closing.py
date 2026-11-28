@@ -8,7 +8,7 @@ from core import db
 from core.models import Delivery, ZoneVisit, Setting, Zone
 from core.tariff import calculate
 from worker.main import Pipeline
-from test_sessions import BOX, at, machine, rows, run, zone_ids  # noqa: F401 (фикстуры)
+from test_visits import BOX, at, machine, rows, run, zone_ids  # noqa: F401 (фикстуры)
 
 
 def set_settings(**values) -> None:
@@ -30,7 +30,7 @@ def park(machine, start: float, stay: float, track: int = 1) -> ZoneVisit:
     return rows()[-1]
 
 
-def test_closed_session_has_charge_from_formula(machine):
+def test_closed_visit_has_charge_from_formula(machine):
     r = park(machine, 0, 1200)  # 20 мин: въезд в 0 с, последний кадр в зоне — 1199,5 с
     assert r.status == "closed" and r.exit_at == at(1199.5)
     expected = calculate(r.entry_at, r.exit_at, 100, 15, 1)
@@ -44,7 +44,7 @@ def test_short_stay_is_free(machine):
     assert (r.duration_sec, r.paid_sec, r.amount) == (599, 0, 0)
 
 
-def test_new_tariff_applies_to_sessions_closed_after_save(machine):
+def test_new_tariff_applies_to_visits_closed_after_save(machine):
     first = park(machine, 0, 1200)
     assert first.amount == 100
     run(machine, 1300, 1320, {2: BOX})  # вторая машина уже стоит, когда тариф меняют
@@ -73,7 +73,7 @@ def test_delivery_only_when_telegram_enabled(machine):
     assert d.next_attempt_at is not None and d.sent_at is None
 
 
-def test_session_of_deleted_zone_is_charged(zone_ids):
+def test_visit_of_deleted_zone_is_charged(zone_ids):
     cid, zid = zone_ids
     set_settings(telegram_enabled=True)
     with db.session() as s:

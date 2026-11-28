@@ -15,7 +15,7 @@ from worker.main import CameraState, Pipeline
 from worker.plate_reader import (
     PlateRead, PlateReader, PlateTracks, Reading, Votes, make_reading, read_candidates, vehicle_crop_box,
 )
-from worker.sessions import ZoneMachine
+from worker.visits import ZoneMachine
 from worker.tracker import Track
 
 T0 = datetime(2026, 12, 5, 9, 0, 0)
@@ -53,7 +53,7 @@ def zone_ids():
         return cam.id, z.id
 
 
-def sessions():
+def visits():
     with db.session() as s:
         return list(s.query(ZoneVisit).order_by(ZoneVisit.id))
 
@@ -304,39 +304,39 @@ def test_opening_track_without_reads_gets_record_with_entry_frame(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 10.5, {1: BOX})
-    (s,) = sessions()
+    (s,) = visits()
     (r,) = recognitions()
     assert s.recognition_id == r.id
     assert (r.reads_count, r.plate_status, r.plate, r.plate_confidence) == (0, "unrecognized", None, None)
     assert (r.vehicle_frame_path, r.captured_at) == (s.entry_frame_path, s.entry_at)
 
 
-def test_session_plate_written_while_active_and_final_at_close(zone_ids):
+def test_visit_plate_written_while_active_and_final_at_close(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 10.5, {1: BOX})
-    assert sessions()[0].plate is None
+    assert visits()[0].plate is None
     run(m, p, 10.5, 12.5, {1: BOX}, reads={1: "191AVO02"})  # 2 чтения = 4 прочтения
-    s = sessions()[0]
+    s = visits()[0]
     assert (s.status, s.plate, s.plate_status) == ("active", "191AVO02", "recognized")
     run(m, p, 12.5, 40, {1: BOX})
     run(m, p, 40, 61, outside={1})
-    s = sessions()[0]
+    s = visits()[0]
     assert (s.status, s.plate, s.plate_status) == ("closed", "191AVO02", "recognized")
 
 
-def test_session_votes_sum_over_relinked_tracks(zone_ids):
+def test_visit_votes_sum_over_relinked_tracks(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     # польский номер с уверенностью 0.95 ≥ 0.9 — «распознан» (ARCHITECTURE 2.3, п. 6)
     run(m, p, 0, 11, {1: BOX}, reads={1: "KMI77EV"})
-    assert sessions()[0].plate == "KMI77EV"
+    assert visits()[0].plate == "KMI77EV"
     run(m, p, 11, 14)  # трек пропал в зоне
     run(m, p, 14, 22, {2: BOX}, reads={2: "056AF11"})  # новый трек привязан по IoU, его голоса — тоже стоянки
-    a = m.sessions[0]
+    a = m.visits[0]
     assert a.track_id == 2 and len(a.votes) == 2
     # 16 прочтений 056AF11: 16 × 0.95 = 15.2 против 22 × 0.95 × 0.3 = 6.3, перевес ≥ 2 — номер стоянки сменился
-    assert sessions()[0].plate == "056AF11"
+    assert visits()[0].plate == "056AF11"
 
 
 def test_reused_track_id_after_close_starts_fresh_plate(zone_ids):
@@ -346,13 +346,13 @@ def test_reused_track_id_after_close_starts_fresh_plate(zone_ids):
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 15, {1: BOX}, reads={1: "191AVO02"})
     run(m, p, 15, 36)  # машина пропала в зоне, через 20 с стоянка закрыта
-    first = sessions()[0]
+    first = visits()[0]
     assert (first.status, first.plate) == ("closed", "191AVO02") and 1 not in p.tracks
     run(m, p, 36, 47, {1: BOX})  # другая машина, тот же ID трека, номер пока не прочитан
-    second = sessions()[1]
+    second = visits()[1]
     assert (second.status, second.plate, second.plate_status) == ("active", None, "unrecognized")
     run(m, p, 47, 50, {1: BOX}, reads={1: "056AF11"})
-    assert sessions()[1].plate == "056AF11"
+    assert visits()[1].plate == "056AF11"
     r1, r2 = recognitions()
     assert (r1.plate, r1.track_uid) == ("191AVO02", f"{p.run_id}-1")
     assert r2.track_uid == f"{p.run_id}-1-2" and second.recognition_id == r2.id
@@ -363,26 +363,26 @@ def test_relink_by_plate_after_leaving_on_view(zone_ids):
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 15, {1: BOX}, reads={1: "191AVO02"})
     run(m, p, 15, 16, outside={1})  # уехала на виду: привязка по IoU запрещена
-    assert m.sessions[0].relink_by_iou is False
+    assert m.visits[0].relink_by_iou is False
     other = (520.0, 310.0, 720.0, 460.0)
     for k in range(2):  # новый трек подъезжает: 2 чтения = 4 прочтения того же номера
         p.add_read(2, at(16 + k), IMG, other, plate_read("191AVO02", "191AVO02"), "Asia/Almaty")
     run(m, p, 18, 30, {2: other})
-    (s,) = sessions()  # та же стоянка, новой нет
-    assert s.status == "active" and m.sessions[0].track_id == 2
+    (s,) = visits()  # та же стоянка, новой нет
+    assert s.status == "active" and m.visits[0].track_id == 2
 
 
-def test_restored_session_keeps_plate_until_new_recognized(zone_ids):
+def test_restored_visit_keeps_plate_until_new_recognized(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 15, {1: BOX}, reads={1: "191AVO02"})
     m.save("Asia/Almaty")
     m2, p2 = ZoneMachine(cid, zid), PlateTracks(cid)  # перезапуск worker
-    assert m2.sessions[0].plate == "191AVO02"
+    assert m2.visits[0].plate == "191AVO02"
     run(m2, p2, 100, 101, {5: BOX}, reads={5: "XX1"})  # 2 прочтения мусора после перезапуска
-    assert sessions()[0].plate == "191AVO02"
+    assert visits()[0].plate == "191AVO02"
     run(m2, p2, 101, 104, {5: BOX}, reads={5: "056AF11"})
-    assert sessions()[0].plate == "056AF11"  # новые голоса дали «распознан»
+    assert visits()[0].plate == "056AF11"  # новые голоса дали «распознан»
 
 
 def test_corrected_plate_not_overwritten(zone_ids):
@@ -395,7 +395,7 @@ def test_corrected_plate_not_overwritten(zone_ids):
         s.commit()
     run(m, p, 12, 30, {1: BOX}, reads={1: "056AF11"})
     run(m, p, 30, 51, outside={1})
-    s = sessions()[0]
+    s = visits()[0]
     assert (s.status, s.plate, s.plate_status) == ("closed", "191AVO03", "corrected")
 
 
@@ -404,7 +404,7 @@ def test_correction_saved_between_worker_read_and_write_is_kept(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 12, {1: BOX}, reads={1: "191AVO02"})
-    a = m.sessions[0]
+    a = m.visits[0]
     a.plate, a.plate_status = "056AF11", "recognized"  # лидер голосования только что сменился
     with db.session() as worker_s:
         row = worker_s.get(ZoneVisit, a.id)  # worker прочитал строку: номер ещё не исправлен
@@ -414,7 +414,7 @@ def test_correction_saved_between_worker_read_and_write_is_kept(zone_ids):
             web_s.commit()
         ZoneMachine._apply_plate(worker_s, row, a)
         worker_s.commit()
-    s = sessions()[0]
+    s = visits()[0]
     assert (s.plate, s.plate_status) == ("191AVO03", "corrected")
     assert (a.plate, a.plate_status) == ("191AVO03", "corrected")  # worker перенял исправление
 
@@ -467,7 +467,7 @@ def test_pipeline_reads_once_per_cycle_and_labels_plate(zone_ids):
     assert len(tracks) == 2 and all(tracking.plates.tracks[t].votes.count == 8 for t in tracks)
     labels = p.plate_labels(tracking, [track(tracks[0])])
     assert labels == {0: "191 AVO 02"}
-    s = sessions()
+    s = visits()
     assert s and s[0].plate == "191AVO02" and s[0].recognition_id is not None
 
 

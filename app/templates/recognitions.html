@@ -21,7 +21,7 @@
           <td class="text-nowrap"><span class="fw-semibold">{{ r.camera_id }}</span>{% if cameras.get(r.camera_id) %} <span class="text-body-secondary small">{{ cameras[r.camera_id] }}</span>{% endif %}</td>
           <td class="text-nowrap">
             {% if r.plate_status == 'recognized' and r.plate %}
-            <span class="sp-plate">{{ format_plate(r.plate) }}</span>
+            <span class="uv-plate">{{ format_plate(r.plate) }}</span>
             <span class="badge text-bg-success ms-1"><i class="bi bi-check2"></i> {{ t('rec.recognized') }}</span>
             {% else %}
             <span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>
@@ -31,11 +31,11 @@
           <td>
             <div class="d-flex align-items-center gap-2">
               <a href="/frames/{{ r.vehicle_frame_path }}" target="_blank" rel="noopener">
-                <img class="sp-rec-frame" src="/frames/{{ r.vehicle_frame_path }}" alt="{{ t('rec.col_frame') }} {{ r.id }}" loading="lazy">
+                <img class="uv-rec-frame" src="/frames/{{ r.vehicle_frame_path }}" alt="{{ t('rec.col_frame') }} {{ r.id }}" loading="lazy">
               </a>
               {% if r.plate_crop_path %}
               <a href="/frames/{{ r.plate_crop_path }}" target="_blank" rel="noopener">
-                <img class="sp-rec-plate" src="/frames/{{ r.plate_crop_path }}" alt="{{ t('rec.col_plate') }} {{ r.id }}" loading="lazy">
+                <img class="uv-rec-plate" src="/frames/{{ r.plate_crop_path }}" alt="{{ t('rec.col_plate') }} {{ r.id }}" loading="lazy">
               </a>
               {% endif %}
             </div>

@@ -125,7 +125,7 @@ def test_delete_zone_is_soft(client):
     r = client.post(f"/admin/zones/{zid}/delete", follow_redirects=False)
     assert r.status_code == 303 and r.headers["location"] == f"/admin/zones?camera={cid}"
     assert _zones() == []
-    assert _zones(include_disabled=True)[0].enabled is False  # запись осталась для старых сессий
+    assert _zones(include_disabled=True)[0].enabled is False  # запись осталась для старых визитов
     assert "Зона A" not in client.get(f"/admin/zones?camera={cid}").text
     # удалённую зону нельзя изменить и удалить повторно
     assert client.post(f"/admin/zones/{zid}", data={"name": "X", "capacity": "1",
@@ -184,6 +184,22 @@ def test_zones_require_login(client):
 def test_editor_script_served(client):
     r = client.get("/static/zone_editor.js")
     assert r.status_code == 200 and "contextmenu" in r.text and "dblclick" in r.text
+
+
+def test_own_static_files_linked_with_content_fingerprint(client):
+    import hashlib
+    import re
+
+    from core.config import APP_DIR
+
+    login(client)
+    cid = _camera()
+    html = client.get(f"/admin/zones?camera_id={cid}").text
+    for path in ("css/app.css", "zone_editor.js"):
+        digest = hashlib.sha256((APP_DIR / "static" / path).read_bytes()).hexdigest()[:10]
+        assert f"/static/{path}?v={digest}" in html
+        assert client.get(f"/static/{path}?v={digest}").status_code == 200
+    assert not re.search(r'/static/(css/app\.css|zone_editor\.js)"', html)
 
 
 # --- worker ---

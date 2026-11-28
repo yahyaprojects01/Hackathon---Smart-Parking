@@ -29,7 +29,7 @@ def place():
         return cam.id, z.id
 
 
-def add_session(place, entry: datetime = T0, real_sec: int = 4500, plate: str | None = "191AVO02",
+def add_visit(place, entry: datetime = T0, real_sec: int = 4500, plate: str | None = "191AVO02",
                 plate_status: str = "recognized", status: str = "closed", tariff: int = 100, free: int = 15,
                 scale: int = 1) -> int:
     """Стоянка как после закрытия worker: расчёт по формуле, снимок тарифа, пути кадров."""
@@ -78,8 +78,8 @@ def test_plate_input_normalized():
 # --- колонки ---
 
 def test_journal_columns(client, place):
-    closed = add_session(place)
-    add_session(place, entry=T0 + timedelta(hours=2), status="active", plate="056AF11")
+    closed = add_visit(place)
+    add_visit(place, entry=T0 + timedelta(hours=2), status="active", plate="056AF11")
     login(client)
     html = client.get("/journal").text
     for head in ("Госномер", "Зона", "Въезд", "Выезд", "Длительность", "Платное время", "Сумма, ₸", "Статус", "Отправка"):
@@ -95,16 +95,16 @@ def test_journal_columns(client, place):
 
 
 def test_newest_entry_first(client, place):
-    add_session(place, plate="111AAA01")
-    add_session(place, entry=T0 + timedelta(days=1), plate="222BBB02")
+    add_visit(place, plate="111AAA01")
+    add_visit(place, entry=T0 + timedelta(days=1), plate="222BBB02")
     login(client)
     body = rows_html(client.get("/journal").text)
     assert body.index("222 BBB 02") < body.index("111 AAA 01")
 
 
 def test_plate_status_badges(client, place):
-    add_session(place, plate=None, plate_status="unrecognized")
-    add_session(place, plate="777KZZ02", plate_status="corrected")
+    add_visit(place, plate=None, plate_status="unrecognized")
+    add_visit(place, plate="777KZZ02", plate_status="corrected")
     login(client)
     body = rows_html(client.get("/journal").text)
     assert "Номер не распознан" in body and "777 KZZ 02" in body and "Исправлен оператором" in body
@@ -115,7 +115,7 @@ def test_plate_status_badges(client, place):
 
 def test_delivery_statuses(client, place):
     for status in ("pending", "sent", "failed"):
-        add_delivery(add_session(place), status)
+        add_delivery(add_visit(place), status)
     login(client)
     body = rows_html(client.get("/journal").text)
     assert "Ожидает отправки" in body and "Отправлено" in body and "Ошибка отправки" in body
@@ -123,8 +123,8 @@ def test_delivery_statuses(client, place):
 
 
 def test_scale_badge_stays_after_setting_back_to_1(client, place):
-    add_session(place, real_sec=80, scale=60)  # 80 с × 60 = 80 мин учётных
-    add_session(place, real_sec=80, plate="056AF11")
+    add_visit(place, real_sec=80, scale=60)  # 80 с × 60 = 80 мин учётных
+    add_visit(place, real_sec=80, plate="056AF11")
     with db.session() as s:
         s.get(Setting, "time_scale").value = "1"
         s.commit()
@@ -139,9 +139,9 @@ def test_scale_badge_stays_after_setting_back_to_1(client, place):
 # --- фильтры ---
 
 def test_filter_by_part_of_plate(client, place):
-    add_session(place, plate="191AVO02")
-    add_session(place, plate="056AF11")
-    add_session(place, plate=None, plate_status="unrecognized")
+    add_visit(place, plate="191AVO02")
+    add_visit(place, plate="056AF11")
+    add_visit(place, plate=None, plate_status="unrecognized")
     login(client)
     for query in ("avo", "AVO 02", "АVО", "91a"):  # регистр, пробелы, кириллические А и О
         body = rows_html(client.get("/journal", params={"plate": query}).text)
@@ -151,8 +151,8 @@ def test_filter_by_part_of_plate(client, place):
 
 
 def test_filter_by_entry_period_in_local_timezone(client, place):
-    late = add_session(place, entry=datetime(2026, 12, 5, 18, 59, 59), plate="111AAA01")  # 05.12 23:59:59
-    next_day = add_session(place, entry=datetime(2026, 12, 5, 19, 0, 0), plate="222BBB02")  # 06.12 00:00:00
+    late = add_visit(place, entry=datetime(2026, 12, 5, 18, 59, 59), plate="111AAA01")  # 05.12 23:59:59
+    next_day = add_visit(place, entry=datetime(2026, 12, 5, 19, 0, 0), plate="222BBB02")  # 06.12 00:00:00
     login(client)
     body = rows_html(client.get("/journal", params={"from": "2026-12-05", "to": "2026-12-05"}).text)
     assert f"/sessions/{late}" in body and f"/sessions/{next_day}" not in body
@@ -165,7 +165,7 @@ def test_filter_by_entry_period_in_local_timezone(client, place):
 
 
 def test_htmx_returns_fragment_with_filters(client, place):
-    add_session(place)
+    add_visit(place)
     login(client)
     r = client.get("/journal", params={"plate": "avo", "from": "2026-12-01", "to": "2026-12-31"}, headers=HX)
     assert r.status_code == 200 and "<html" not in r.text and 'id="journal-results"' not in r.text
@@ -183,7 +183,7 @@ def test_htmx_returns_fragment_with_filters(client, place):
 
 def test_paginated_by_50_with_filters_in_links(client, place):
     for k in range(51):
-        add_session(place, entry=T0 + timedelta(minutes=k))
+        add_visit(place, entry=T0 + timedelta(minutes=k))
     login(client)
     first = client.get("/journal", params={"plate": "avo"}).text
     assert rows_html(first).count('href="/sessions/') == 50 and "Страница 1 из 2" in first

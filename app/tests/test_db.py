@@ -38,12 +38,15 @@ def test_wal_mode():
 
 
 def _to_old_schema() -> None:
-    """БД первой версии: таблица визитов parking_sessions, в deliveries — session_id."""
+    """БД первой версии: таблица визитов parking_sessions, в deliveries — session_id, индексы ix_sessions_*."""
     with db.engine().begin() as c:
         c.execute(text("ALTER TABLE zone_visits RENAME TO parking_sessions"))
         c.execute(text("ALTER TABLE deliveries RENAME COLUMN visit_id TO session_id"))
         c.execute(text("DROP INDEX ix_deliveries_visit_id"))
         c.execute(text("CREATE INDEX ix_deliveries_session_id ON deliveries (session_id)"))
+        for old, new, columns in db._RENAMED_INDEXES:
+            c.execute(text(f"DROP INDEX {new}"))
+            c.execute(text(f"CREATE INDEX {old} ON parking_sessions ({columns})"))
 
 
 def test_old_database_is_migrated_without_data_loss():
@@ -78,7 +81,9 @@ def test_old_database_is_migrated_without_data_loss():
     assert "session_id" not in {c["name"] for c in insp.get_columns("deliveries")}
     assert [fk["referred_table"] for fk in insp.get_foreign_keys("deliveries")] == ["zone_visits"]
     assert {i["name"] for i in insp.get_indexes("deliveries")} >= {"ix_deliveries_visit_id"}
-    assert {i["name"] for i in insp.get_indexes("zone_visits")} >= {"ix_sessions_plate", "ix_sessions_zone_status"}
+    visit_indexes = {i["name"]: i["column_names"] for i in insp.get_indexes("zone_visits")}
+    for old, new, columns in db._RENAMED_INDEXES:
+        assert old not in visit_indexes and visit_indexes[new] == columns.split(", ")
     with db.session() as s:
         visits = s.query(ZoneVisit).order_by(ZoneVisit.id).all()
         assert [(v.plate, v.amount) for v in visits] == [("777AAA02", 100), ("123BCD01", 100)]

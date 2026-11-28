@@ -15,8 +15,8 @@
         <span class="text-body-secondary small">{{ t('cam.id') }}: {{ cam.id }}</span>
         <span class="ms-auto">{% include "_camera_status.html" %}</span>
       </div>
-      <div class="sp-live">
-        <img class="sp-live-img" src="/api/cameras/{{ cam.id }}/live.mjpeg" alt="{{ t('mon.live') }} — {{ cam.name }}">
+      <div class="uv-live">
+        <img class="uv-live-img" src="/api/cameras/{{ cam.id }}/live.mjpeg" alt="{{ t('mon.live') }} — {{ cam.name }}">
       </div>
     </div>
 {% endfor %}
@@ -29,7 +29,7 @@
 {% block scripts %}
 <script>
 // Живое видео переподключается само после обрыва (перезапуск web, сбой сети или туннеля).
-document.querySelectorAll('.sp-live-img').forEach(function (img) {
+document.querySelectorAll('.uv-live-img').forEach(function (img) {
   var base = img.getAttribute('src');
   var pending = false;
   function reconnect() {

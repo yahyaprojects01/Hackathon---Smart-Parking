@@ -167,7 +167,7 @@ def run_once(client: httpx.Client, clock: Callable[[], datetime] = utcnow) -> in
             if not token or not chat_id:
                 raise SendError("bot token or chat ID is not set")
             if record is None:
-                raise SendError("parking session not found")
+                raise SendError("zone visit not found")
             send_record(client, token, chat_id, record)
         except SendError as e:
             error = str(e)

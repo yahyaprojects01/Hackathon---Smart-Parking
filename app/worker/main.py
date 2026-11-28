@@ -21,7 +21,7 @@ from core.plates import format_plate
 from worker.detector import VehicleDetector, session_options
 from worker.live_frame import draw_detections, live_path, raw_path, write_jpeg_atomic
 from worker.plate_reader import RECOGNIZED, PlateReader, PlateTracks, read_candidates
-from worker.sessions import ZoneMachine, close_sessions_of_deleted_zones
+from worker.visits import ZoneMachine, close_visits_of_deleted_zones
 from worker.tracker import Track, VehicleTracker, ZoneChecker
 from worker.video_source import VideoSource
 
@@ -179,7 +179,7 @@ class Pipeline:
             for zid in set(tracking.machines) - current:
                 tracking.machines.pop(zid).close_all(self.settings["timezone"], tracking.plates, utcnow())
         with session() as s:
-            close_sessions_of_deleted_zones(s)
+            close_visits_of_deleted_zones(s)
 
     # --- трекинг и стоянки ---
 
@@ -192,7 +192,7 @@ class Pipeline:
             try:
                 machine.save(self.settings["timezone"])
             except Exception:
-                log.exception("camera %d: could not save session state", cid)
+                log.exception("camera %d: could not save visit state", cid)
         tracking.plates.finish_all(utcnow())  # треки завершены: записи распознаваний — в БД
 
     def camera_tracking(self, cid: int) -> CameraTracking:
@@ -228,7 +228,7 @@ class Pipeline:
                                  self.settings["timezone"])
         return True
 
-    def update_sessions(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> None:
+    def update_visits(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> None:
         all_ids = {t.id for t in tracks}
         for z in self.zones.get(cid, ()):
             machine = tracking.machines.get(z.id)
@@ -241,12 +241,12 @@ class Pipeline:
     @staticmethod
     def plate_labels(tracking: CameraTracking, tracks: list[Track]) -> dict[int, str]:
         """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его стоянки."""
-        session_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.sessions
+        visit_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.visits
                           if a.parked and a.plate}
         out = {}
         for t in tracks:
             res = tracking.plates.result(t.id)
-            plate = res.plate if res is not None and res.status == RECOGNIZED else session_plates.get(t.id)
+            plate = res.plate if res is not None and res.status == RECOGNIZED else visit_plates.get(t.id)
             if plate:
                 out[t.index] = format_plate(plate)
         return out
@@ -275,9 +275,9 @@ class Pipeline:
         tracking.plates.observe(frame.captured_at, tracks)
         read = allow_read and self.read_plate(cid, tracking, frame, tracks, in_zones)
         try:
-            self.update_sessions(cid, tracking, frame, tracks, in_zones)
+            self.update_visits(cid, tracking, frame, tracks, in_zones)
         except Exception:
-            log.exception("camera %d: session update failed", cid)
+            log.exception("camera %d: visit update failed", cid)
         tracking.plates.maintain(frame.captured_at)
         track_ids = {t.index: t.id for t in tracks}
         live = draw_detections(frame.image, detections, self.zones.get(cid, ()), track_ids,

@@ -40,7 +40,7 @@ def free_places(s) -> list[ZoneFree]:
             for z in s.scalars(select(Zone).where(Zone.enabled.is_(True)).order_by(Zone.id))]
 
 
-def active_sessions(s) -> list[ZoneVisit]:
+def active_visits(s) -> list[ZoneVisit]:
     return list(s.scalars(select(ZoneVisit).where(ZoneVisit.status == "active")
                           .order_by(ZoneVisit.entry_at.desc(), ZoneVisit.id.desc())))
 

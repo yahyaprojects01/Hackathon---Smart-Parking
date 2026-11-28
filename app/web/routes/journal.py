@@ -133,7 +133,7 @@ def journal_export(request: Request, plate: str | None = None, user: User = Depe
         rows, zones, {r.id: delivery_key(r, deliveries.get(r.id)) for r in rows},
         request_lang(request), tz, filters.date_from, filters.date_to, now,
     )
-    log.info("journal exported by %s: %d sessions (%s)", user.username, len(rows), filters.query_string() or "all")
+    log.info("journal exported by %s: %d visits (%s)", user.username, len(rows), filters.query_string() or "all")
     return Response(content, media_type=XLSX_MEDIA_TYPE,
                     headers={"Content-Disposition": f'attachment; filename="{export_filename(now, tz)}"'})
 
@@ -148,7 +148,7 @@ def _card(request: Request, visit_id: int, user: User, form_plate: str | None = 
         camera = s.get(Camera, row.camera_id)
         delivery = last_deliveries(s, [row.id]).get(row.id)
     hours = -(-row.paid_sec // 3600) if row.paid_sec is not None else None
-    return render(request, "session.html", {
+    return render(request, "visit.html", {
         "r": row,
         "zone_name": zone.name if zone else "",
         "camera_name": camera.name if camera else "",
@@ -164,7 +164,7 @@ def _card(request: Request, visit_id: int, user: User, form_plate: str | None = 
 
 
 @router.get("/sessions/{visit_id}")
-def session_card(request: Request, visit_id: PathId, user: User = Depends(anyone)):
+def visit_card(request: Request, visit_id: PathId, user: User = Depends(anyone)):
     return _card(request, visit_id, user)
 
 

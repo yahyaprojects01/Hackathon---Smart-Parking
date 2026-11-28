@@ -70,6 +70,15 @@ def session() -> Session:
     return _session_factory()
 
 
+# индексы таблицы визитов первой версии: старое имя, новое имя, столбцы
+_RENAMED_INDEXES = (
+    ("ix_sessions_plate", "ix_visits_plate", "plate"),
+    ("ix_sessions_entry_at", "ix_visits_entry_at", "entry_at"),
+    ("ix_sessions_status", "ix_visits_status", "status"),
+    ("ix_sessions_zone_status", "ix_visits_zone_status", "zone_id, status"),
+)
+
+
 def _migrate(eng: Engine) -> None:
     """Перенос существующей БД к текущей схеме в одной транзакции (ARCHITECTURE 4). Повторный вызов ничего не меняет."""
     raw = eng.raw_connection()
@@ -85,6 +94,12 @@ def _migrate(eng: Engine) -> None:
             if "parking_sessions" in tables and "zone_visits" not in tables:
                 cur.execute("ALTER TABLE parking_sessions RENAME TO zone_visits")
                 log.info("init_db: parking_sessions -> zone_visits")
+            indexes = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type = 'index'")}
+            for old, new, columns in _RENAMED_INDEXES:
+                if old in indexes:
+                    cur.execute(f"DROP INDEX {old}")
+                    cur.execute(f"CREATE INDEX IF NOT EXISTS {new} ON zone_visits ({columns})")
+                    log.info("init_db: index %s -> %s", old, new)
             if "deliveries" in tables:
                 columns = {r[1] for r in cur.execute("PRAGMA table_info(deliveries)")}
                 if "session_id" in columns and "visit_id" not in columns:

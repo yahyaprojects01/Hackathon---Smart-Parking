@@ -32,12 +32,12 @@
         <span class="fw-semibold">{{ camera.name }}</span>
         <span class="text-body-secondary small">{{ t('cam.id') }}: {{ camera.id }}</span>
       </div>
-      <div class="sp-zone-wrap">
-        <canvas id="zone-canvas" class="sp-zone-canvas"
+      <div class="uv-zone-wrap">
+        <canvas id="zone-canvas" class="uv-zone-canvas"
                 data-snapshot="/api/cameras/{{ camera.id }}/snapshot"
                 data-polygon="{{ form.polygon | tojson | forceescape }}"
                 data-others="{{ others | tojson | forceescape }}"></canvas>
-        <div id="zone-no-frame" class="sp-zone-no-frame d-none" role="status">
+        <div id="zone-no-frame" class="uv-zone-no-frame d-none" role="status">
           <i class="bi bi-camera-video-off"></i> {{ t('zone.no_frame') }}
         </div>
       </div>
@@ -106,5 +106,5 @@
 {% endif %}
 {% endblock %}
 {% block scripts %}
-{% if camera %}<script src="/static/zone_editor.js"></script>{% endif %}
+{% if camera %}<script src="{{ static_url('zone_editor.js') }}"></script>{% endif %}
 {% endblock %}

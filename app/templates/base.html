@@ -7,13 +7,13 @@
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="/static/vendor/bootstrap-icons/bootstrap-icons.min.css">
-  <link rel="stylesheet" href="/static/css/app.css">
+  <link rel="stylesheet" href="{{ static_url('css/app.css') }}">
 </head>
 <body class="bg-body-tertiary">
-<nav class="navbar navbar-expand-xl navbar-dark bg-dark sp-navbar">
+<nav class="navbar navbar-expand-xl navbar-dark bg-dark uv-navbar">
   <div class="container-fluid">
     <a class="navbar-brand d-flex align-items-center gap-2" href="{{ '/' if not user else ('/cabinet' if user.role == 'recipient' else '/') }}">
-      <span class="sp-logo">U</span><span>{{ t('app.title') }}</span>
+      <span class="uv-logo">U</span><span>{{ t('app.title') }}</span>
     </a>
     {% if user %}
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#spNav" aria-controls="spNav" aria-expanded="false">
@@ -38,10 +38,10 @@
       <div class="d-flex align-items-center gap-3">
         {% include "_lang.html" %}
         <span class="navbar-text small text-light" title="{{ user.full_name or user.username }}">
-          <i class="bi bi-person-circle"></i> <span class="sp-wide-only">{{ user.full_name or user.username }}</span>
+          <i class="bi bi-person-circle"></i> <span class="uv-wide-only">{{ user.full_name or user.username }}</span>
           <span class="badge text-bg-secondary ms-1">{{ t('role.' ~ user.role) }}</span>
         </span>
-        <a class="btn btn-outline-light btn-sm" href="/logout" title="{{ t('nav.logout') }}" aria-label="{{ t('nav.logout') }}"><i class="bi bi-box-arrow-right"></i> <span class="sp-wide-only">{{ t('nav.logout') }}</span></a>
+        <a class="btn btn-outline-light btn-sm" href="/logout" title="{{ t('nav.logout') }}" aria-label="{{ t('nav.logout') }}"><i class="bi bi-box-arrow-right"></i> <span class="uv-wide-only">{{ t('nav.logout') }}</span></a>
       </div>
     </div>
     {% else %}
@@ -50,7 +50,7 @@
   </div>
 </nav>
 {% if demo_scale %}
-<div class="alert alert-warning rounded-0 border-0 border-bottom border-warning-subtle mb-0 py-2 text-center fw-semibold sp-demo-banner" role="status">
+<div class="alert alert-warning rounded-0 border-0 border-bottom border-warning-subtle mb-0 py-2 text-center fw-semibold uv-demo-banner" role="status">
   <i class="bi bi-lightning-charge-fill"></i> {{ t('common.demo_banner', k=demo_scale) }}
 </div>
 {% endif %}

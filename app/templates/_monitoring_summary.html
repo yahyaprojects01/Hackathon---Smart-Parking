@@ -1,7 +1,7 @@
 {# Панель мониторинга: обновляется одним фрагментом каждые 3 с (ARCHITECTURE 6.1 «Мониторинг») #}
 {% macro plate_link(r) -%}
 <a class="text-decoration-none" href="/sessions/{{ r.id }}">
-  {%- if r.plate %}<span class="sp-plate">{{ format_plate(r.plate) }}</span>
+  {%- if r.plate %}<span class="uv-plate">{{ format_plate(r.plate) }}</span>
   {%- else %}<span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>{% endif -%}
 </a>
 {%- endmacro %}
@@ -11,7 +11,7 @@
     {% if zones %}
     <ul class="list-group list-group-flush">
       {% for z in zones %}
-      <li class="list-group-item d-flex align-items-center justify-content-between gap-2 sp-zone-free" data-zone="{{ z.id }}">
+      <li class="list-group-item d-flex align-items-center justify-content-between gap-2 uv-zone-free" data-zone="{{ z.id }}">
         <span>{{ z.name }}</span>
         <span class="badge fs-6 {{ 'text-bg-success' if z.free else 'text-bg-danger' }}">{{ t('mon.free_places', n=z.free, total=z.capacity) }}</span>
       </li>

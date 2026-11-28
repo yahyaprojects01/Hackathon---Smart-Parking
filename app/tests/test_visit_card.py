@@ -6,7 +6,7 @@ from core import db
 from core.config import data_dir
 from core.models import Delivery, ZoneVisit, User
 from conftest import login
-from test_journal import T0, add_delivery, add_session, place  # noqa: F401 (фикстура)
+from test_journal import T0, add_delivery, add_visit, place  # noqa: F401 (фикстура)
 
 
 def row(visit_id: int) -> ZoneVisit:
@@ -23,7 +23,7 @@ def write_frames(visit_id: int) -> None:
 
 
 def test_card_shows_frames_and_calculation(client, place):
-    sid = add_session(place, real_sec=4560)  # 1 ч 16 мин → платно 1 ч 01 мин → 2 часа × 100 = 200 ₸
+    sid = add_visit(place, real_sec=4560)  # 1 ч 16 мин → платно 1 ч 01 мин → 2 часа × 100 = 200 ₸
     write_frames(sid)
     login(client)
     html = client.get(f"/sessions/{sid}").text
@@ -45,8 +45,8 @@ def test_card_shows_frames_and_calculation(client, place):
     assert f"№ {sid} тұрақ" in html and "Төлемді есептеу" in html and "100 ₸/сағ" in html
 
 
-def test_card_scale_line_from_session_snapshot(client, place):
-    sid = add_session(place, real_sec=80, scale=60, tariff=200, free=0)
+def test_card_scale_line_from_visit_snapshot(client, place):
+    sid = add_visit(place, real_sec=80, scale=60, tariff=200, free=0)
     login(client)
     html = client.get(f"/sessions/{sid}").text
     assert "Учтено ускорение времени ×60" in html
@@ -54,7 +54,7 @@ def test_card_scale_line_from_session_snapshot(client, place):
 
 
 def test_active_card_has_no_exit_frame_and_no_calculation(client, place):
-    sid = add_session(place, status="active")
+    sid = add_visit(place, status="active")
     login(client)
     html = client.get(f"/sessions/{sid}").text
     assert "На парковке" in html and f"s{sid:06d}_entry.jpg" in html
@@ -62,7 +62,7 @@ def test_active_card_has_no_exit_frame_and_no_calculation(client, place):
     assert "Время на парковке" not in html and "Нет данных" in html
 
 
-def test_missing_session_is_404(client):
+def test_missing_visit_is_404(client):
     login(client)
     r = client.get("/sessions/999")
     assert r.status_code == 404 and "Страница не найдена" in r.text
@@ -85,7 +85,7 @@ def test_bad_ids_in_address_are_404_page(client):
 
 
 def test_operator_corrects_plate(client, place, make_user):
-    sid = add_session(place, plate=None, plate_status="unrecognized")
+    sid = add_visit(place, plate=None, plate_status="unrecognized")
     add_delivery(sid, "sent")
     op = make_user("op1", "pass-op-1", "operator")
     login(client, "op1", "pass-op-1")
@@ -104,7 +104,7 @@ def test_operator_corrects_plate(client, place, make_user):
 
 
 def test_corrected_plate_cyrillic_and_foreign(client, place):
-    sid = add_session(place)
+    sid = add_visit(place)
     login(client)
     client.post(f"/sessions/{sid}/plate", data={"plate": "А 553 ВСЕ"})  # кириллица → латиница
     assert row(sid).plate == "A553BCE"
@@ -113,7 +113,7 @@ def test_corrected_plate_cyrillic_and_foreign(client, place):
 
 
 def test_invalid_plate_not_saved(client, place):
-    sid = add_session(place)
+    sid = add_visit(place)
     login(client)
     for value, message in (("", "Заполните это поле"), (" - ", "Заполните это поле"),
                            ("191AVO02!", "Например, 191AVO02"), ("12345678901", "Например, 191AVO02"),
@@ -124,7 +124,7 @@ def test_invalid_plate_not_saved(client, place):
 
 
 def test_recipient_views_card_without_correction(client, place, make_user):
-    sid = add_session(place)
+    sid = add_visit(place)
     make_user("rcp1", "pass-rcp-1", "recipient")
     login(client, "rcp1", "pass-rcp-1")
     html = client.get(f"/sessions/{sid}").text
@@ -137,14 +137,14 @@ def test_recipient_views_card_without_correction(client, place, make_user):
 
 
 def test_admin_back_link_to_journal(client, place):
-    sid = add_session(place, entry=T0 + timedelta(days=1))
+    sid = add_visit(place, entry=T0 + timedelta(days=1))
     login(client)
     html = client.get(f"/sessions/{sid}").text
     assert 'class="btn btn-outline-secondary btn-sm" href="/journal"' in html
 
 
 def test_admin_user_id_stored_on_correction(client, place):
-    sid = add_session(place)
+    sid = add_visit(place)
     login(client)
     client.post(f"/sessions/{sid}/plate", data={"plate": "056AF11"})
     with db.session() as s:

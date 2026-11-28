@@ -24,7 +24,7 @@
         <tr>
           <td class="text-nowrap">
             <a class="text-decoration-none" href="/sessions/{{ r.id }}">
-            {%- if r.plate %}<span class="sp-plate">{{ format_plate(r.plate) }}</span>{% endif %}
+            {%- if r.plate %}<span class="uv-plate">{{ format_plate(r.plate) }}</span>{% endif %}
             {% if r.plate_status == 'unrecognized' %}<span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>{% endif %}
             {% if r.plate_status == 'corrected' %}<span class="badge text-bg-info ms-1"><i class="bi bi-pencil"></i> {{ t('plate.corrected') }}</span>{% endif -%}
             </a>
@@ -32,7 +32,7 @@
           <td>{{ zones.get(r.zone_id, '') }}</td>
           <td class="text-nowrap">{{ fmt_dt(r.entry_at) }}</td>
           <td class="text-nowrap">{{ fmt_dt(r.exit_at) }}</td>
-          <td class="text-nowrap">{{ fmt_dur(r.duration_sec) }}{% if r.time_scale and r.time_scale != 1 %} <span class="badge text-bg-warning sp-scale" title="{{ t('session.calc_scale', k=r.time_scale) }}">×{{ r.time_scale }}</span>{% endif %}</td>
+          <td class="text-nowrap">{{ fmt_dur(r.duration_sec) }}{% if r.time_scale and r.time_scale != 1 %} <span class="badge text-bg-warning uv-scale" title="{{ t('visit.calc_scale', k=r.time_scale) }}">×{{ r.time_scale }}</span>{% endif %}</td>
           <td class="text-nowrap">{{ fmt_dur(r.paid_sec) }}</td>
           <td class="text-end text-nowrap fw-semibold">{% if r.amount is not none %}{{ r.amount }}{% endif %}</td>
           <td class="text-nowrap">

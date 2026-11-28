@@ -1,4 +1,4 @@
-<span class="sp-cam-status" hx-get="/monitoring/cameras/{{ cam.id }}/status" hx-trigger="every 3s" hx-swap="outerHTML">
+<span class="uv-cam-status" hx-get="/monitoring/cameras/{{ cam.id }}/status" hx-trigger="every 3s" hx-swap="outerHTML">
 {% if cam.status == 'online' %}
 <span class="badge text-bg-success"><i class="bi bi-broadcast"></i> {{ t('mon.camera_online') }}</span>
 {% else %}

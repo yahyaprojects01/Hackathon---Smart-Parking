@@ -6,7 +6,7 @@ from io import BytesIO
 from openpyxl import load_workbook
 
 from conftest import login
-from test_journal import T0, add_delivery, add_session, place  # noqa: F401 (фикстура)
+from test_journal import T0, add_delivery, add_visit, place  # noqa: F401 (фикстура)
 
 HEADERS_RU = ["№", "Госномер", "Статус номера", "Зона", "Въезд", "Выезд", "Длительность", "Платное время",
               "Сумма, ₸", "Ускорение времени", "Отправка"]
@@ -25,12 +25,12 @@ def values(ws) -> list[list]:
 
 
 def test_export_closed_filtered_with_scale_and_total(client, place):
-    a = add_session(place, real_sec=4560)  # 200 ₸
+    a = add_visit(place, real_sec=4560)  # 200 ₸
     add_delivery(a, "sent")
-    add_session(place, entry=T0 + timedelta(hours=1), real_sec=80, scale=60, plate=None,
+    add_visit(place, entry=T0 + timedelta(hours=1), real_sec=80, scale=60, plate=None,
                 plate_status="unrecognized")  # 80 мин учётных → 200 ₸
-    add_session(place, entry=T0 + timedelta(hours=2), status="active")  # активная в выгрузку не попадает
-    add_session(place, entry=T0 + timedelta(days=3), plate="056AF11")  # вне периода
+    add_visit(place, entry=T0 + timedelta(hours=2), status="active")  # активная в выгрузку не попадает
+    add_visit(place, entry=T0 + timedelta(days=3), plate="056AF11")  # вне периода
     login(client)
     ws = sheet(client, **{"from": "2026-12-05", "to": "2026-12-06"})
     rows = values(ws)
@@ -49,15 +49,15 @@ def test_export_closed_filtered_with_scale_and_total(client, place):
 
 
 def test_export_times_in_whole_seconds(client, place):
-    add_session(place, entry=T0.replace(microsecond=930000), real_sec=60)  # Excel округлил бы до :01
+    add_visit(place, entry=T0.replace(microsecond=930000), real_sec=60)  # Excel округлил бы до :01
     login(client)
     row = values(sheet(client))[4]
     assert (row[4], row[5]) == (datetime(2026, 12, 5, 14, 0, 0), datetime(2026, 12, 5, 14, 1, 0))
 
 
 def test_export_plate_filter_and_corrected_status(client, place):
-    add_session(place, plate="777KZZ02", plate_status="corrected")
-    add_session(place, plate="056AF11")
+    add_visit(place, plate="777KZZ02", plate_status="corrected")
+    add_visit(place, plate="056AF11")
     login(client)
     rows = values(sheet(client, plate="kzz"))
     assert [r[1:3] for r in rows[4:-1]] == [["777 KZZ 02", "Исправлен оператором"]]
@@ -65,8 +65,8 @@ def test_export_plate_filter_and_corrected_status(client, place):
 
 
 def test_export_period_from_rows_or_today(client, place):
-    add_session(place, entry=datetime(2026, 12, 3, 4, 0))
-    add_session(place, entry=datetime(2026, 12, 8, 4, 0))
+    add_visit(place, entry=datetime(2026, 12, 3, 4, 0))
+    add_visit(place, entry=datetime(2026, 12, 8, 4, 0))
     login(client)
     assert values(sheet(client))[0][0] == "Журнал платной парковки за период 03.12.2026 — 08.12.2026"
     assert values(sheet(client, **{"from": "2026-12-01"}))[0][0].endswith("01.12.2026 — 08.12.2026")
@@ -75,7 +75,7 @@ def test_export_period_from_rows_or_today(client, place):
 
 
 def test_export_in_kazakh(client, place):
-    add_session(place)
+    add_visit(place)
     login(client)
     client.get("/lang/kk")
     ws = sheet(client)

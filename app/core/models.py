@@ -100,10 +100,10 @@ class ZoneVisit(Base):
     corrected_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
 
     __table_args__ = (
-        Index("ix_sessions_plate", "plate"),
-        Index("ix_sessions_entry_at", "entry_at"),
-        Index("ix_sessions_status", "status"),
-        Index("ix_sessions_zone_status", "zone_id", "status"),
+        Index("ix_visits_plate", "plate"),
+        Index("ix_visits_entry_at", "entry_at"),
+        Index("ix_visits_status", "status"),
+        Index("ix_visits_zone_status", "zone_id", "status"),
     )
 
 

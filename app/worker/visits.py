@@ -31,7 +31,7 @@ from worker.live_frame import draw_event_frame, write_jpeg_atomic
 from worker.plate_reader import MIN_READS, RECOGNIZED, UNRECOGNIZED, PlateTracks, Votes
 from worker.tracker import LOST_TRACK_SEC, iou
 
-log = logging.getLogger("worker.sessions")
+log = logging.getLogger("worker.visits")
 
 SAVE_STATE_SEC = 5
 RELINK_IOU = 0.5
@@ -53,7 +53,7 @@ class Candidate:
 
 
 @dataclass
-class ActiveSession:
+class ActiveVisit:
     id: int
     entry_at: datetime
     last_bbox: tuple
@@ -128,10 +128,10 @@ class ZoneMachine:
         self.camera_id = camera_id
         self.zone_id = zone_id
         self.candidates: dict[int, Candidate] = {}
-        self.sessions: list[ActiveSession] = self._load_active()
+        self.visits: list[ActiveVisit] = self._load_active()
         self._next_save_at: datetime | None = None
 
-    def _load_active(self) -> list[ActiveSession]:
+    def _load_active(self) -> list[ActiveVisit]:
         """Открытые стоянки зоны из БД — в состоянии LOST, трек считается пропавшим в зоне."""
         with db_session() as s:
             rows = s.scalars(
@@ -142,13 +142,13 @@ class ZoneMachine:
             out = []
             for r in rows:
                 bbox = tuple(r.last_bbox) if r.last_bbox and len(r.last_bbox) == 4 else None
-                out.append(ActiveSession(
+                out.append(ActiveVisit(
                     id=r.id, entry_at=r.entry_at, last_bbox=bbox,
                     last_seen_at=r.last_seen_at or r.entry_at, exit_frame_path=r.exit_frame_path,
                     plate=r.plate, plate_status=r.plate_status, keep_stored_plate=r.plate_status == RECOGNIZED,
                 ))
         if out:
-            log.info("zone %d: restored %d active session(s)", self.zone_id, len(out))
+            log.info("zone %d: restored %d active visit(s)", self.zone_id, len(out))
         return out
 
     # --- шаг автомата ---
@@ -162,7 +162,7 @@ class ZoneMachine:
         tz = settings["timezone"]
 
         # 1. стоянки со своим треком
-        for a in self.sessions:
+        for a in self.visits:
             if a.track_id is not None and a.track_id in in_zone:
                 a.seen(a.track_id, Shot(image, in_zone[a.track_id], now))
                 continue
@@ -172,7 +172,7 @@ class ZoneMachine:
                 a.relink_by_iou = False  # уехала на виду: место может занять другая машина
 
         # 2. треки в зоне без стоянки: привязка к потерянной стоянке или подтверждение въезда
-        bound = {a.track_id for a in self.sessions if a.track_id is not None}
+        bound = {a.track_id for a in self.visits if a.track_id is not None}
         for tid, bbox in in_zone.items():
             if tid in bound:
                 continue
@@ -204,12 +204,12 @@ class ZoneMachine:
                 del self.candidates[tid]
 
         # 4. LOST → CLOSED
-        for a in list(self.sessions):
+        for a in list(self.visits):
             if a.lost_since is not None and _secs(now, a.lost_since) >= exit_sec:
                 self._close(a, tz, plates, now)
 
         # 5. номер стоянки: при смене итога — сразу в БД
-        for a in self.sessions:
+        for a in self.visits:
             if a.refresh_plate():
                 self._write_plate(a)
 
@@ -218,9 +218,9 @@ class ZoneMachine:
             self.save(tz)
             self._next_save_at = now + timedelta(seconds=SAVE_STATE_SEC)
 
-    def _relink_target(self, bbox) -> ActiveSession | None:
+    def _relink_target(self, bbox) -> ActiveVisit | None:
         best, best_iou = None, RELINK_IOU
-        for a in self.sessions:
+        for a in self.visits:
             if a.parked or not a.relink_by_iou or a.last_bbox is None:
                 continue
             v = iou(bbox, a.last_bbox)
@@ -228,13 +228,13 @@ class ZoneMachine:
                 best, best_iou = a, v
         return best
 
-    def _plate_target(self, tid: int, plates: PlateTracks | None) -> ActiveSession | None:
+    def _plate_target(self, tid: int, plates: PlateTracks | None) -> ActiveVisit | None:
         """Лидер голосования нового трека набрал ≥ 3 прочтений и совпал с номером стоянки (ARCHITECTURE 2.2)."""
         votes = plates.peek(tid) if plates is not None else None
         lead = votes.leader() if votes is not None else None
         if lead is None or lead[1].count < MIN_READS:
             return None
-        for a in self.sessions:
+        for a in self.visits:
             if not a.parked and a.plate == lead[0] and a.plate_status in (RECOGNIZED, "corrected"):
                 return a
         return None
@@ -253,7 +253,7 @@ class ZoneMachine:
             row.exit_frame_path = frame_path(row.id, row.entry_at, "exit")
             _write_frame(row.entry_frame_path, cand.first, self.camera_id, tz)
             _write_frame(row.exit_frame_path, shot, self.camera_id, tz)
-            a = ActiveSession(id=row.id, entry_at=row.entry_at, last_bbox=shot.bbox, last_seen_at=shot.at,
+            a = ActiveVisit(id=row.id, entry_at=row.entry_at, last_bbox=shot.bbox, last_seen_at=shot.at,
                               exit_frame_path=row.exit_frame_path)
             if plates is not None:
                 # запись трека, открывшего стоянку (ARCHITECTURE 2.4), и его голоса — голоса стоянки
@@ -264,12 +264,12 @@ class ZoneMachine:
             s.commit()
         a.seen(tid, shot)
         a.exit_dirty = False
-        self.sessions.append(a)
+        self.visits.append(a)
         log.info("visit %d opened: zone %d, camera %d, track %d, plate %s", a.id, self.zone_id, self.camera_id,
                  tid, a.plate or "unrecognized")
 
     @staticmethod
-    def _apply_plate(s, row: ZoneVisit, a: ActiveSession) -> None:
+    def _apply_plate(s, row: ZoneVisit, a: ActiveVisit) -> None:
         """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8).
 
         Запись условная (`WHERE plate_status <> 'corrected'`) и строка перечитывается в той же транзакции:
@@ -286,7 +286,7 @@ class ZoneMachine:
         if row.plate_status == "corrected":
             a.plate, a.plate_status = row.plate, row.plate_status
 
-    def _write_plate(self, a: ActiveSession) -> None:
+    def _write_plate(self, a: ActiveVisit) -> None:
         with db_session() as s:
             row = s.get(ZoneVisit, a.id)
             if row is None or row.status != "active":
@@ -297,13 +297,13 @@ class ZoneMachine:
 
     def save(self, tz: str) -> None:
         """last_seen_at, last_bbox, текущий номер и кандидат кадра выезда каждой активной стоянки."""
-        if not self.sessions:
+        if not self.visits:
             return
         with db_session() as s:
-            for a in list(self.sessions):
+            for a in list(self.visits):
                 row = s.get(ZoneVisit, a.id)
                 if row is None or row.status != "active":
-                    self.sessions.remove(a)
+                    self.visits.remove(a)
                     continue
                 row.last_seen_at = a.last_seen_at
                 row.last_bbox = _bbox_json(a.last_bbox) if a.last_bbox else None
@@ -315,7 +315,7 @@ class ZoneMachine:
                     a.exit_dirty = False
             s.commit()
 
-    def _close(self, a: ActiveSession, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
+    def _close(self, a: ActiveVisit, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
         a.refresh_plate()  # итог номера фиксируется окончательно
         with db_session() as s:
             row = s.get(ZoneVisit, a.id)
@@ -328,14 +328,14 @@ class ZoneMachine:
                 self._apply_plate(s, row, a)
                 close_row(s, row, a.last_seen_at)
                 s.commit()
-        self.sessions.remove(a)
+        self.visits.remove(a)
         if plates is not None:
             # трекер может отдать ID этих треков другой машине: её номер — заново (ARCHITECTURE 2.2)
             plates.release(a.votes, now or a.last_seen_at)
 
     def close_all(self, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
         """Зону удалили: все её открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)."""
-        for a in list(self.sessions):
+        for a in list(self.visits):
             self._close(a, tz, plates, now)
 
 
@@ -363,7 +363,7 @@ def close_row(s, row: ZoneVisit, exit_at: datetime) -> None:
              ", delivery queued" if settings["telegram_enabled"] else "")
 
 
-def close_sessions_of_deleted_zones(s) -> int:
+def close_visits_of_deleted_zones(s) -> int:
     """Открытые стоянки удалённых зон, которых нет в памяти worker (зону удалили, пока он не работал):
     выезд — сохранённый last_seen_at, кадр выезда — сохранённый кандидат."""
     rows = s.scalars(
