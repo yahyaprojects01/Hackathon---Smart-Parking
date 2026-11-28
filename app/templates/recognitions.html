@@ -27,7 +27,7 @@
             <span class="badge text-bg-warning"><i class="bi bi-question-circle"></i> {{ t('plate.unrecognized') }}</span>
             {% endif %}
           </td>
-          <td class="text-end text-nowrap">{% if r.plate_confidence is not none %}{{ (r.plate_confidence * 100)|round|int }}%{% endif %}</td>
+          <td class="text-end text-nowrap">{% if r.plate_status == 'recognized' and r.plate_confidence is not none %}{{ (r.plate_confidence * 100)|round|int }}%{% endif %}</td>
           <td>
             <div class="d-flex align-items-center gap-2">
               <a href="/frames/{{ r.vehicle_frame_path }}" target="_blank" rel="noopener">

@@ -54,6 +54,13 @@ def test_unrecognized_record_shown(client):
     assert "Нөмір танылмады" in client.get("/recognitions").text
 
 
+def test_unrecognized_record_hides_leader_confidence(client):
+    add_records(1, plate=None, plate_status="unrecognized", plate_confidence=1.0, reads_count=2)
+    login(client)
+    html = client.get("/recognitions").text
+    assert "Номер не распознан" in html and "100%" not in html
+
+
 def test_recognitions_paginated_by_50(client):
     add_records(51)
     login(client)
