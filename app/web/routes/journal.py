@@ -10,10 +10,10 @@ from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 
 from core.db import get_settings, session
-from core.models import Camera, Delivery, ZoneVisit, User, Zone, utcnow
+from core.models import Camera, Delivery, User, Zone, ZoneVisit, in_paid_zone, utcnow
 from core.plates import CORRECTED_PLATE, normalize_input
 from core.timeutil import entry_period_utc
-from web.auth import require
+from web.auth import Forbidden, require
 from web.params import PathId
 from web.export_xlsx import XLSX_MEDIA_TYPE, build_journal_xlsx, export_filename
 from web.pagination import page_number, paginate
@@ -79,15 +79,20 @@ def last_deliveries(s, visit_ids: list[int]) -> dict[int, Delivery]:
     return {d.visit_id: d for d in rows}
 
 
-def delivery_key(row: ZoneVisit, delivery: Delivery | None) -> str | None:
-    """Статус отправки: у активной стоянки — пусто, у завершённой без записи — `delivery.none` (ARCHITECTURE 4)."""
-    if row.status != "closed":
+def delivery_key(row: ZoneVisit, delivery: Delivery | None, paid: bool = True) -> str | None:
+    """Статус отправки: у активной стоянки и у визита зоны запрета — пусто, у завершённой стоянки без записи —
+    `delivery.none` (ARCHITECTURE 4, 6.1)."""
+    if row.status != "closed" or not paid:
         return None
     return f"delivery.{delivery.status}" if delivery else "delivery.none"
 
 
 def zone_names(s) -> dict[int, str]:
     return {z.id: z.name for z in s.scalars(select(Zone))}  # и удалённые: старые стоянки ссылаются на них
+
+
+def zone_kinds(s) -> dict[int, str]:
+    return {z.id: z.kind for z in s.scalars(select(Zone))}
 
 
 @router.get("/journal")
@@ -100,12 +105,15 @@ def journal(request: Request, plate: str | None = None, page: str | None = None,
         result = paginate(s, query, page_number(page))
         deliveries = last_deliveries(s, [r.id for r in result.items])
         zones = zone_names(s)
+        kinds = zone_kinds(s)
     qs = filters.query_string()
     context = {
         "page": result,
         "total": result.total,
         "zones": zones,
-        "delivery": {r.id: delivery_key(r, deliveries.get(r.id)) for r in result.items},
+        "kinds": kinds,
+        "delivery": {r.id: delivery_key(r, deliveries.get(r.id), kinds.get(r.zone_id) == "paid")
+                     for r in result.items},
         "filters": filters,
         "base": f"/journal?{qs}" if qs else "/journal",
         "export_url": f"/journal/export.xlsx?{qs}" if qs else "/journal/export.xlsx",
@@ -125,7 +133,7 @@ def journal_export(request: Request, plate: str | None = None, user: User = Depe
     now = utcnow()
     with session() as s:
         tz = get_settings(s)["timezone"]
-        query = ordered(filters.apply(select(ZoneVisit).where(ZoneVisit.status == "closed"), tz))
+        query = ordered(filters.apply(select(ZoneVisit).where(ZoneVisit.status == "closed", in_paid_zone()), tz))
         rows = list(s.scalars(query))
         deliveries = last_deliveries(s, [r.id for r in rows])
         zones = zone_names(s)
@@ -147,11 +155,18 @@ def _card(request: Request, visit_id: int, user: User, form_plate: str | None = 
         zone = s.get(Zone, row.zone_id)
         camera = s.get(Camera, row.camera_id)
         delivery = last_deliveries(s, [row.id]).get(row.id)
+    paid = zone is None or zone.paid
+    if not paid and user.role == "recipient":
+        raise Forbidden()  # получателю — только стоянки платных зон (ARCHITECTURE 6.1)
     hours = -(-row.paid_sec // 3600) if row.paid_sec is not None else None
     return render(request, "visit.html", {
         "r": row,
         "zone_name": zone.name if zone else "",
+        "paid": paid,
+        "zone_kind": zone.kind if zone else "paid",
+        "title_key": "visit.title" if paid else "visit.title_no_stopping",
         "camera_name": camera.name if camera else "",
+        "camera_address": camera.address if camera else "",
         "paid_hours": hours,
         "can_edit": user.role in ("admin", "operator"),
         "back_url": "/cabinet" if user.role == "recipient" else "/journal",
@@ -194,8 +209,9 @@ def resend(request: Request, visit_id: PathId, user: User = Depends(staff)):
         row = s.get(ZoneVisit, visit_id)
         if row is None:
             raise HTTPException(status_code=404)
-        if row.status != "closed":
-            raise HTTPException(status_code=409)  # у активной стоянки отправлять нечего
+        if row.status != "closed" or not s.get(Zone, row.zone_id).paid:
+            # у активной стоянки и у визита зоны запрета без фиксации отправлять нечего (ARCHITECTURE 5)
+            raise HTTPException(status_code=409)
         delivery = last_deliveries(s, [row.id]).get(row.id)
         if delivery is None:
             delivery = Delivery(visit_id=row.id, channel="telegram", created_at=now)

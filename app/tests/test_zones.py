@@ -11,7 +11,7 @@ from conftest import login
 from core import db
 from core.models import Camera, ZoneVisit, Zone, utcnow
 from web.routes.zones import parse_capacity, parse_polygon
-from worker.live_frame import ZONE_COLOR, draw_detections, draw_zones, zone_pixels
+from worker.live_frame import ZONE_COLORS, draw_detections, draw_zones, zone_pixels
 from worker.main import ZONES_RELOAD_SEC, Pipeline, ZoneConfig, load_zones
 
 SQUARE = [[0.1, 0.1], [0.6, 0.1], [0.6, 0.6], [0.1, 0.6]]
@@ -164,7 +164,7 @@ def test_zone_data_is_escaped(client):
     page = client.get(f"/admin/zones?camera={cid}&zone={first}").text
     assert '<script>alert("x")</script>' not in page
     # JSON в атрибуте: кавычки экранированы, атрибут не обрывается
-    assert 'data-others="[{&#34;polygon&#34;: [[0.1, 0.1]' in page
+    assert 'data-others="[{&#34;kind&#34;: &#34;paid&#34;, &#34;polygon&#34;: [[0.1, 0.1]' in page
 
 
 def test_zones_admin_only(client, make_user):
@@ -292,7 +292,7 @@ def test_draw_zones_marks_only_inside():
     assert inside.any() and not outside.any()
     # заливка — в цвете зоны (зелёный канал преобладает)
     assert inside[1] > inside[0] and inside[1] > inside[2]
-    assert ZONE_COLOR[1] == max(ZONE_COLOR)
+    assert ZONE_COLORS["paid"][1] == max(ZONE_COLORS["paid"])
 
 
 def test_draw_detections_keeps_source_frame():

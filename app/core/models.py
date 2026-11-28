@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -16,6 +16,7 @@ class Base(DeclarativeBase):
 
 
 ROLES = ("admin", "operator", "recipient")
+ZONE_KINDS = ("paid", "no_stopping")  # платная парковка, запрет остановки (ARCHITECTURE 4)
 LANGUAGES = ("ru", "kk")
 
 
@@ -35,6 +36,7 @@ class Camera(Base):
     __tablename__ = "cameras"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    address: Mapped[str] = mapped_column(String, default="", server_default="", nullable=False)
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
     loop: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -49,11 +51,16 @@ class Zone(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     camera_id: Mapped[int] = mapped_column(ForeignKey("cameras.id"), nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String, default="paid", server_default="paid", nullable=False)
     polygon: Mapped[list] = mapped_column(JSON, nullable=False)
-    capacity: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    capacity: Mapped[int | None] = mapped_column(Integer)  # только у платной зоны
     enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow, nullable=False)
+
+    @property
+    def paid(self) -> bool:
+        return self.kind == "paid"
 
 
 class Setting(Base):
@@ -105,6 +112,11 @@ class ZoneVisit(Base):
         Index("ix_visits_status", "status"),
         Index("ix_visits_zone_status", "zone_id", "status"),
     )
+
+
+def in_paid_zone():
+    """Условие запроса: визит платной зоны — стоянка (личный кабинет, аналитика, мониторинг, выгрузка)."""
+    return ZoneVisit.zone_id.in_(select(Zone.id).where(Zone.kind == "paid"))
 
 
 class Delivery(Base):

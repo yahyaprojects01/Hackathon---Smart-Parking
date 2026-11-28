@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
 from core.db import session
-from core.models import Camera, User, Zone
+from core.models import ZONE_KINDS, Camera, User, Zone
 from web.auth import require
 from web.params import FormId, PathId, QueryId
 from web.templating import render
@@ -89,9 +89,9 @@ def _page(request: Request, camera_id: int | None, zone_key: str | None,
         if current is None and zone_key is None and zones:
             current = zones[0]
     if form is None:
-        form = {"name": current.name, "capacity": str(current.capacity), "polygon": current.polygon} if current \
-            else {"name": "", "capacity": "1", "polygon": []}
-    others = [{"polygon": z.polygon} for z in zones if current is None or z.id != current.id]
+        form = {"name": current.name, "kind": current.kind, "capacity": str(current.capacity or 1),
+                "polygon": current.polygon} if current else {"name": "", "kind": "paid", "capacity": "1", "polygon": []}
+    others = [{"polygon": z.polygon, "kind": z.kind} for z in zones if current is None or z.id != current.id]
     return render(
         request,
         "zones.html",
@@ -111,27 +111,33 @@ def _page(request: Request, camera_id: int | None, zone_key: str | None,
     )
 
 
-def _validate(name: str, capacity: str, polygon: str) -> tuple[dict, dict]:
+def parse_kind(raw: str) -> str:
+    """Тип зоны из формы; неизвестное значение — платная (значение по умолчанию, ARCHITECTURE 4)."""
+    return raw if raw in ZONE_KINDS else "paid"
+
+
+def _validate(name: str, kind: str, capacity: str, polygon: str) -> tuple[dict, dict]:
+    """Число мест проверяется и сохраняется только у платной зоны; у зоны запрета — NULL (ARCHITECTURE 6.2)."""
     errors = {}
     if not name:
         errors["name"] = "common.required"
-    cap = parse_capacity(capacity)
-    if cap is None:
+    cap = parse_capacity(capacity) if kind == "paid" else None
+    if kind == "paid" and cap is None:
         errors["capacity"] = "common.invalid_number"
     points = parse_polygon(polygon)
     if points is None:
         errors["polygon"] = "zone.min_points"
-    return errors, {"name": name, "capacity": cap, "polygon": points}
+    return errors, {"name": name, "kind": kind, "capacity": cap, "polygon": points}
 
 
-def _form_back(name: str, capacity: str, polygon: str) -> dict:
+def _form_back(name: str, kind: str, capacity: str, polygon: str) -> dict:
     """Введённые значения для повторного показа формы с ошибкой."""
     try:
         points = json.loads(polygon or "[]")
         points = points if isinstance(points, list) else []
     except ValueError:
         points = []
-    return {"name": name, "capacity": capacity.strip(), "polygon": points}
+    return {"name": name, "kind": kind, "capacity": capacity.strip(), "polygon": points}
 
 
 def _redirect(camera_id: int, zone_id: int | None = None, saved: bool = False) -> RedirectResponse:
@@ -154,6 +160,7 @@ def zone_create(
     request: Request,
     camera_id: FormId,
     name: str = Form(""),
+    kind: str = Form("paid"),
     capacity: str = Form(""),
     polygon: str = Form(""),
     user: User = Depends(admin_only),
@@ -161,17 +168,17 @@ def zone_create(
     with session() as s:
         if s.get(Camera, camera_id) is None:
             raise HTTPException(status_code=404)
-    name = name.strip()[:NAME_MAX]
-    errors, clean = _validate(name, capacity, polygon)
+    name, kind = name.strip()[:NAME_MAX], parse_kind(kind)
+    errors, clean = _validate(name, kind, capacity, polygon)
     if errors:
-        return _page(request, camera_id, "new", _form_back(name, capacity, polygon), errors, status_code=400)
+        return _page(request, camera_id, "new", _form_back(name, kind, capacity, polygon), errors, status_code=400)
     with session() as s:
-        zone = Zone(camera_id=camera_id, name=clean["name"], capacity=clean["capacity"],
+        zone = Zone(camera_id=camera_id, name=clean["name"], kind=clean["kind"], capacity=clean["capacity"],
                     polygon=clean["polygon"], enabled=True)
         s.add(zone)
         s.commit()
         zone_id = zone.id
-    log.info("zone %d created on camera %d by %s", zone_id, camera_id, user.username)
+    log.info("zone %d (%s) created on camera %d by %s", zone_id, clean["kind"], camera_id, user.username)
     return _redirect(camera_id, zone_id, saved=True)
 
 
@@ -180,21 +187,22 @@ def zone_save(
     request: Request,
     zone_id: PathId,
     name: str = Form(""),
+    kind: str = Form("paid"),
     capacity: str = Form(""),
     polygon: str = Form(""),
     user: User = Depends(admin_only),
 ):
     zone = _get_zone(zone_id)
-    name = name.strip()[:NAME_MAX]
-    errors, clean = _validate(name, capacity, polygon)
+    name, kind = name.strip()[:NAME_MAX], parse_kind(kind)
+    errors, clean = _validate(name, kind, capacity, polygon)
     if errors:
-        return _page(request, zone.camera_id, str(zone_id), _form_back(name, capacity, polygon), errors,
+        return _page(request, zone.camera_id, str(zone_id), _form_back(name, kind, capacity, polygon), errors,
                      status_code=400)
     with session() as s:
         zone = s.get(Zone, zone_id)
-        zone.name, zone.capacity, zone.polygon = clean["name"], clean["capacity"], clean["polygon"]
+        zone.name, zone.kind, zone.capacity, zone.polygon = clean["name"], clean["kind"], clean["capacity"], clean["polygon"]
         s.commit()
-    log.info("zone %d saved by %s", zone_id, user.username)
+    log.info("zone %d (%s) saved by %s", zone_id, clean["kind"], user.username)
     return _redirect(zone.camera_id, zone_id, saved=True)
 
 

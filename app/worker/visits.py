@@ -26,7 +26,7 @@ from core.config import data_dir
 from core.db import get_settings
 from core.db import session as db_session
 from core.models import Delivery, ZoneVisit, Zone, utcnow
-from core.tariff import calculate
+from core.tariff import calculate, real_duration_sec
 from worker.live_frame import draw_event_frame, write_jpeg_atomic
 from worker.plate_reader import MIN_READS, RECOGNIZED, UNRECOGNIZED, PlateTracks, Votes
 from worker.tracker import LOST_TRACK_SEC, iou
@@ -340,9 +340,20 @@ class ZoneMachine:
 
 
 def close_row(s, row: ZoneVisit, exit_at: datetime) -> None:
-    """Единственный путь закрытия стоянки (ARCHITECTURE 3.1, 4): выезд — последний кадр машины в зоне,
-    расчёт по настройкам, прочитанным в этой же транзакции, снимок тарифа в записи и запись deliveries,
-    если Telegram включён. Коммит — у вызывающего."""
+    """Единственный путь закрытия визита (ARCHITECTURE 3.1, 4): выезд — последний кадр машины в зоне.
+    Платная зона: расчёт по настройкам, прочитанным в этой же транзакции, снимок тарифа в записи и запись
+    deliveries, если Telegram включён. Зона запрета: только реальная длительность, без оплаты и без
+    deliveries (ARCHITECTURE 2.6). Тип берётся у зоны в момент закрытия. Коммит — у вызывающего."""
+    zone = s.get(Zone, row.zone_id)
+    if zone is not None and not zone.paid:
+        row.status = "closed"
+        row.exit_at = exit_at
+        row.last_seen_at = exit_at
+        row.duration_sec = real_duration_sec(row.entry_at, exit_at)
+        row.paid_sec = row.amount = row.tariff_per_hour = row.free_minutes = row.time_scale = None
+        log.info("visit %d closed: zone %d (no_stopping), camera %d, %d s, plate %s",
+                 row.id, row.zone_id, row.camera_id, row.duration_sec, row.plate or "unrecognized")
+        return
     settings = get_settings(s)
     charge = calculate(row.entry_at, exit_at, settings["tariff_per_hour"], settings["free_minutes"],
                        settings["time_scale"])

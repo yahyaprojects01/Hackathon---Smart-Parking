@@ -11,6 +11,16 @@
   var pointsError = document.getElementById('zone-points-error');
   var noFrame = document.getElementById('zone-no-frame');
   var deleteForm = document.getElementById('zone-delete');
+  var kindSelect = document.getElementById('zone-kind');
+  var capacityField = document.getElementById('zone-capacity-field');
+  var capacityInput = document.getElementById('zone-capacity');
+
+  // цвет контура по типу зоны (ARCHITECTURE 6.6): платная — зелёная, запрет остановки — красная
+  var COLORS = {
+    paid: {stroke: '#20c997', fill: 'rgba(25,135,84,.25)', point: '#198754', other: 'rgba(32,201,151,.7)'},
+    no_stopping: {stroke: '#ff4d5e', fill: 'rgba(220,53,69,.25)', point: '#dc3545', other: 'rgba(255,77,94,.7)'}
+  };
+  function colors(kind) { return COLORS[kind] || COLORS.paid; }
 
   var points = parse(canvas.dataset.polygon);
   var others = parse(canvas.dataset.others);
@@ -65,18 +75,23 @@
     if (image) ctx.drawImage(image, 0, 0, w, h);
     else { ctx.fillStyle = '#1b1f24'; ctx.fillRect(0, 0, w, h); }
 
-    // остальные зоны камеры — бледным контуром
+    // остальные зоны камеры — бледным пунктиром цвета своего типа
     ctx.setLineDash([8 * unit, 6 * unit]);
     ctx.lineWidth = 2 * unit;
-    ctx.strokeStyle = 'rgba(255,255,255,.55)';
-    others.forEach(function (z) { if (z.polygon && z.polygon.length >= 3) { path(z.polygon, true); ctx.stroke(); } });
+    others.forEach(function (z) {
+      if (!z.polygon || z.polygon.length < 3) return;
+      ctx.strokeStyle = colors(z.kind).other;
+      path(z.polygon, true);
+      ctx.stroke();
+    });
     ctx.setLineDash([]);
 
     if (points.length) {
+      var c = colors(kindSelect ? kindSelect.value : 'paid');
       path(points, closed);
-      if (closed) { ctx.fillStyle = 'rgba(25,135,84,.25)'; ctx.fill(); }
+      if (closed) { ctx.fillStyle = c.fill; ctx.fill(); }
       ctx.lineWidth = 3 * unit;
-      ctx.strokeStyle = '#20c997';
+      ctx.strokeStyle = c.stroke;
       ctx.stroke();
       points.forEach(function (p, i) {
         ctx.beginPath();
@@ -84,7 +99,7 @@
         ctx.fillStyle = i === 0 && !closed ? '#ffc107' : '#fff';
         ctx.fill();
         ctx.lineWidth = 2 * unit;
-        ctx.strokeStyle = '#198754';
+        ctx.strokeStyle = c.point;
         ctx.stroke();
       });
     }
@@ -153,6 +168,15 @@
     sync();
     draw();
   });
+
+  // число мест — только у платной зоны (ARCHITECTURE 6.2)
+  function applyKind() {
+    var paid = kindSelect.value === 'paid';
+    capacityField.hidden = !paid;
+    capacityInput.required = paid;
+    draw();
+  }
+  if (kindSelect) kindSelect.addEventListener('change', applyKind);
 
   document.getElementById('zone-clear').addEventListener('click', function () {
     points = [];

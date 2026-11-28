@@ -38,7 +38,21 @@ def test_wal_mode():
 
 
 def _to_old_schema() -> None:
-    """БД первой версии: таблица визитов parking_sessions, в deliveries — session_id, индексы ix_sessions_*."""
+    """БД первой версии: таблица визитов parking_sessions, в deliveries — session_id, индексы ix_sessions_*;
+    у зон нет kind и capacity обязательное, у камер нет address."""
+    with db.engine().connect() as c:
+        c.execute(text("PRAGMA foreign_keys=OFF"))
+        c.execute(text(
+            "CREATE TABLE zones_old (id INTEGER NOT NULL PRIMARY KEY, camera_id INTEGER NOT NULL REFERENCES cameras (id), "
+            "name VARCHAR NOT NULL, polygon JSON NOT NULL, capacity INTEGER NOT NULL, enabled BOOLEAN NOT NULL, "
+            "created_at DATETIME NOT NULL, updated_at DATETIME NOT NULL)"))
+        c.execute(text("INSERT INTO zones_old SELECT id, camera_id, name, polygon, capacity, enabled, created_at, updated_at "
+                       "FROM zones"))
+        c.execute(text("DROP TABLE zones"))
+        c.execute(text("ALTER TABLE zones_old RENAME TO zones"))
+        c.execute(text("ALTER TABLE cameras DROP COLUMN address"))
+        c.commit()
+        c.execute(text("PRAGMA foreign_keys=ON"))
     with db.engine().begin() as c:
         c.execute(text("ALTER TABLE zone_visits RENAME TO parking_sessions"))
         c.execute(text("ALTER TABLE deliveries RENAME COLUMN visit_id TO session_id"))
@@ -77,6 +91,10 @@ def test_old_database_is_migrated_without_data_loss():
 
     insp = inspect(db.engine())
     assert "parking_sessions" not in insp.get_table_names()
+    zone_columns = {c["name"]: c for c in insp.get_columns("zones")}
+    assert zone_columns["kind"]["nullable"] is False and zone_columns["capacity"]["nullable"] is True
+    assert "address" in {c["name"] for c in insp.get_columns("cameras")}
+    assert [fk["referred_table"] for fk in insp.get_foreign_keys("zone_visits") if fk["constrained_columns"] == ["zone_id"]] == ["zones"]
     assert {c["name"] for c in insp.get_columns("deliveries")} >= {"visit_id"}
     assert "session_id" not in {c["name"] for c in insp.get_columns("deliveries")}
     assert [fk["referred_table"] for fk in insp.get_foreign_keys("deliveries")] == ["zone_visits"]
@@ -88,5 +106,10 @@ def test_old_database_is_migrated_without_data_loss():
         visits = s.query(ZoneVisit).order_by(ZoneVisit.id).all()
         assert [(v.plate, v.amount) for v in visits] == [("777AAA02", 100), ("123BCD01", 100)]
         assert [d.visit_id for d in s.query(Delivery).order_by(Delivery.id)] == [v.id for v in visits]
+        (z,) = s.query(Zone).all()
+        assert (z.id, z.name, z.kind, z.capacity, z.polygon, z.enabled) == (zone.id, "A", "paid", 3, [[0, 0], [1, 0], [1, 1]], True)
+        assert s.query(Camera).one().address == ""
+        assert {v.zone_id for v in visits} == {z.id}
     with db.engine().connect() as c:
         assert c.execute(text("PRAGMA foreign_key_check")).fetchall() == []
+        assert c.execute(text("PRAGMA foreign_keys")).scalar() == 1  # перенос вернул проверку ключей

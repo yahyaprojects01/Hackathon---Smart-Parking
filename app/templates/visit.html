@@ -1,10 +1,10 @@
 {% extends "base.html" %}
-{% block title %}{{ t('visit.title', id=r.id) }}{% endblock %}
+{% block title %}{{ t(title_key, id=r.id) }}{% endblock %}
 {% block content %}
 <div class="d-flex flex-wrap align-items-center gap-3 mb-4">
   <a class="btn btn-outline-secondary btn-sm" href="{{ back_url }}"><i class="bi bi-chevron-left"></i> {{ t('common.back') }}</a>
-  <h1 class="h4 mb-0">{{ t('visit.title', id=r.id) }}</h1>
-  {% if r.status == 'active' %}<span class="badge text-bg-primary">{{ t('journal.active') }}</span>
+  <h1 class="h4 mb-0">{{ t(title_key, id=r.id) }}</h1>
+  {% if r.status == 'active' %}<span class="badge text-bg-primary">{{ t('journal.active' if paid else 'journal.in_zone') }}</span>
   {% else %}<span class="badge text-bg-secondary">{{ t('journal.closed') }}</span>{% endif %}
 </div>
 {% if saved %}
@@ -48,17 +48,25 @@
           </dd>
           <dt class="col-sm-4">{{ t('journal.col_zone') }}</dt>
           <dd class="col-sm-8">{{ zone_name }}</dd>
+          <dt class="col-sm-4">{{ t('zone.kind') }}</dt>
+          <dd class="col-sm-8">{% if paid %}{{ t('zone.kind_paid') }}{% else %}<span class="badge text-bg-danger"><i class="bi bi-sign-no-parking"></i> {{ t('zone.kind_no_stopping') }}</span>{% endif %}</dd>
           <dt class="col-sm-4">{{ t('rec.col_camera') }}</dt>
-          <dd class="col-sm-8"><span class="fw-semibold">{{ r.camera_id }}</span>{% if camera_name %} <span class="text-body-secondary">{{ camera_name }}</span>{% endif %}</dd>
+          <dd class="col-sm-8"><span class="fw-semibold">{{ r.camera_id }}</span>{% if camera_name %} <span class="text-body-secondary">{{ camera_name }}</span>{% endif %}{% if camera_address %}<div class="small text-body-secondary"><i class="bi bi-geo-alt"></i> {{ camera_address }}</div>{% endif %}</dd>
           <dt class="col-sm-4">{{ t('journal.col_entry') }}</dt>
           <dd class="col-sm-8">{{ fmt_dt(r.entry_at) }}</dd>
           <dt class="col-sm-4">{{ t('journal.col_exit') }}</dt>
           <dd class="col-sm-8 mb-0">{{ fmt_dt(r.exit_at) }}</dd>
+          {% if not paid and r.duration_sec is not none %}
+          <dt class="col-sm-4 mt-2">{{ t('journal.col_duration') }}</dt>
+          <dd class="col-sm-8 mt-2 mb-0">{{ fmt_dur(r.duration_sec) }}</dd>
+          {% endif %}
         </dl>
       </div>
     </div>
   </div>
   <div class="col-xl-4">
+    {# у визита зоны запрета нет оплаты и отправки (ARCHITECTURE 6.1) #}
+    {% if paid %}
     <div class="card border-0 shadow-sm">
       <div class="card-header bg-body fw-semibold"><i class="bi bi-calculator"></i> {{ t('visit.calc_title') }}</div>
       <div class="card-body">
@@ -81,7 +89,8 @@
         {% endif %}
       </div>
     </div>
-    {% if r.status == 'closed' %}
+    {% endif %}
+    {% if paid and r.status == 'closed' %}
     <div class="card border-0 shadow-sm mt-3" id="delivery-history">
       <div class="card-header bg-body fw-semibold"><i class="bi bi-telegram"></i> {{ t('visit.delivery_history') }}</div>
       <div class="card-body">

@@ -4,13 +4,15 @@ import logging
 import time
 
 from sqlalchemy import create_engine, event, select
+from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.schema import CreateTable
 
 from core.config import data_dir, db_path
-from core.models import Base, Setting
+from core.models import Base, Setting, Zone
 
 log = logging.getLogger(__name__)
 
@@ -79,6 +81,17 @@ _RENAMED_INDEXES = (
 )
 
 
+def _rebuild_zones(cur) -> None:
+    """Таблица zones первой версии: без kind, capacity NOT NULL. SQLite не снимает NOT NULL со столбца,
+    поэтому строки копируются в новую таблицу (kind = paid), старая удаляется, новая получает её имя."""
+    ddl = str(CreateTable(Zone.__table__).compile(dialect=sqlite_dialect.dialect())).strip()
+    cur.execute(ddl.replace("CREATE TABLE zones", "CREATE TABLE zones_new", 1))
+    cur.execute("INSERT INTO zones_new (id, camera_id, name, kind, polygon, capacity, enabled, created_at, updated_at) "
+                "SELECT id, camera_id, name, 'paid', polygon, capacity, enabled, created_at, updated_at FROM zones")
+    cur.execute("DROP TABLE zones")
+    cur.execute("ALTER TABLE zones_new RENAME TO zones")
+
+
 def _migrate(eng: Engine) -> None:
     """Перенос существующей БД к текущей схеме в одной транзакции (ARCHITECTURE 4). Повторный вызов ничего не меняет."""
     raw = eng.raw_connection()
@@ -87,6 +100,9 @@ def _migrate(eng: Engine) -> None:
         level = con.isolation_level
         con.isolation_level = None  # транзакцией управляем сами: DDL внутри BEGIN IMMEDIATE
         cur = con.cursor()
+        # пересоздание zones удаляет таблицу, на которую ссылаются визиты: проверка ключей — в конце, вручную;
+        # PRAGMA foreign_keys внутри транзакции не действует, поэтому до BEGIN
+        cur.execute("PRAGMA foreign_keys=OFF")
         cur.execute("BEGIN IMMEDIATE")
         try:
             tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
@@ -107,11 +123,25 @@ def _migrate(eng: Engine) -> None:
                     cur.execute("DROP INDEX IF EXISTS ix_deliveries_session_id")
                     cur.execute("CREATE INDEX IF NOT EXISTS ix_deliveries_visit_id ON deliveries (visit_id)")
                     log.info("init_db: deliveries.session_id -> visit_id")
+            # тип зоны и необязательное число мест (этап 16): у существующих зон — платная парковка
+            if "zones" in tables:
+                columns = {r[1]: r[3] for r in cur.execute("PRAGMA table_info(zones)")}  # имя → notnull
+                if "kind" not in columns or columns.get("capacity"):
+                    _rebuild_zones(cur)
+                    log.info("init_db: zones rebuilt with kind = paid, capacity nullable")
+            if "cameras" in tables:
+                if "address" not in {r[1] for r in cur.execute("PRAGMA table_info(cameras)")}:
+                    cur.execute("ALTER TABLE cameras ADD COLUMN address VARCHAR DEFAULT '' NOT NULL")
+                    log.info("init_db: cameras.address added")
+            broken = cur.execute("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise RuntimeError(f"init_db: foreign key check failed: {broken[:5]}")
             cur.execute("COMMIT")
         except Exception:
             cur.execute("ROLLBACK")
             raise
         finally:
+            cur.execute("PRAGMA foreign_keys=ON")
             con.isolation_level = level
             cur.close()
     finally:

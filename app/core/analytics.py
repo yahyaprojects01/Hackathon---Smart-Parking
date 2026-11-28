@@ -1,12 +1,12 @@
 """Свободные места, события мониторинга, загруженность по часам и начисления по дням
-(ARCHITECTURE 6.1 «Мониторинг», 6.5). Все даты в БД — UTC без часового пояса."""
+(ARCHITECTURE 6.1 «Мониторинг», 6.5): стоянки — визиты платных зон. Все даты в БД — UTC без часового пояса."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 
 from sqlalchemy import func, or_, select
 
-from core.models import ZoneVisit, Zone
+from core.models import Zone, ZoneVisit, in_paid_zone
 from core.timeutil import local_day_start_utc, to_local, zone
 
 RECENT_EVENTS = 10
@@ -30,18 +30,19 @@ class Event:
 
 
 def free_places(s) -> list[ZoneFree]:
-    """Включённые зоны: свободно = capacity − активные стоянки зоны, не меньше 0 (как N/M на живом кадре)."""
+    """Включённые платные зоны: свободно = capacity − активные стоянки зоны, не меньше 0 (как N/M на живом кадре)."""
     active = dict(s.execute(
         select(ZoneVisit.zone_id, func.count())
         .where(ZoneVisit.status == "active")
         .group_by(ZoneVisit.zone_id)
     ).all())
     return [ZoneFree(z.id, z.name, max(0, z.capacity - active.get(z.id, 0)), z.capacity)
-            for z in s.scalars(select(Zone).where(Zone.enabled.is_(True)).order_by(Zone.id))]
+            for z in s.scalars(select(Zone).where(Zone.enabled.is_(True), Zone.kind == "paid").order_by(Zone.id))]
 
 
 def active_visits(s) -> list[ZoneVisit]:
-    return list(s.scalars(select(ZoneVisit).where(ZoneVisit.status == "active")
+    """«Сейчас на парковке»: активные стоянки платных зон."""
+    return list(s.scalars(select(ZoneVisit).where(ZoneVisit.status == "active", in_paid_zone())
                           .order_by(ZoneVisit.entry_at.desc(), ZoneVisit.id.desc())))
 
 
@@ -93,6 +94,7 @@ def hourly_occupancy(intervals: list[tuple[datetime, datetime]], bounds: list[da
 def occupancy_for_day(s, day: date, tz: str, now: datetime) -> list[int | None]:
     bounds = hour_starts_utc(day, tz)
     rows = s.execute(select(ZoneVisit.entry_at, ZoneVisit.exit_at).where(
+        in_paid_zone(),
         ZoneVisit.entry_at < bounds[-1],
         or_(ZoneVisit.exit_at.is_(None), ZoneVisit.exit_at > bounds[0]),
     )).all()
@@ -131,7 +133,7 @@ def revenue_by_day(s, date_from: date, date_to: date, tz: str) -> Revenue:
     counts = dict.fromkeys(days, 0)
     free = 0
     rows = s.execute(select(ZoneVisit.exit_at, ZoneVisit.amount).where(
-        ZoneVisit.status == "closed", ZoneVisit.exit_at >= start, ZoneVisit.exit_at < end,
+        ZoneVisit.status == "closed", in_paid_zone(), ZoneVisit.exit_at >= start, ZoneVisit.exit_at < end,
     )).all()
     for exit_at, amount in rows:
         d = to_local(exit_at, tz).date()

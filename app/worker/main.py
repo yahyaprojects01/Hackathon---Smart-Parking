@@ -54,12 +54,13 @@ class ZoneConfig:
     id: int
     camera_id: int
     polygon: tuple  # ((x, y), …) в долях кадра 0..1
-    capacity: int
-    free: int  # capacity − число активных стоянок, не меньше 0
+    capacity: int | None  # только у платной зоны
+    free: int | None  # capacity − число активных стоянок, не меньше 0; у зоны запрета — None
+    kind: str = "paid"
 
 
 def load_zones(s) -> dict[int, list[ZoneConfig]]:
-    """Включённые зоны по камерам и свободные места в каждой (ARCHITECTURE 6.5)."""
+    """Включённые зоны по камерам и свободные места в каждой платной (ARCHITECTURE 2.1, п. 8; 6.5)."""
     active = dict(
         s.execute(
             select(ZoneVisit.zone_id, func.count())
@@ -72,8 +73,9 @@ def load_zones(s) -> dict[int, list[ZoneConfig]]:
         if not z.polygon or len(z.polygon) < 3:
             continue
         polygon = tuple((float(x), float(y)) for x, y in z.polygon)
-        free = max(0, z.capacity - active.get(z.id, 0))
-        zones.setdefault(z.camera_id, []).append(ZoneConfig(z.id, z.camera_id, polygon, z.capacity, free))
+        capacity = z.capacity if z.paid else None
+        free = max(0, (capacity or 0) - active.get(z.id, 0)) if z.paid else None
+        zones.setdefault(z.camera_id, []).append(ZoneConfig(z.id, z.camera_id, polygon, capacity, free, z.kind))
     return zones
 
 

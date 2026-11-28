@@ -135,7 +135,7 @@ def test_monitoring_unrecognized_plate_and_no_zones(client, place):
         s.get(Zone, zid).enabled = False
         s.commit()
     frag = client.get("/monitoring/summary", headers=HX).text
-    assert "Зоны не заданы" in frag and "Свободно:" not in frag
+    assert "Платные зоны не заданы" in frag and "Свободно:" not in frag
 
 
 def test_analytics_page_with_data(client, place, make_user, monkeypatch):

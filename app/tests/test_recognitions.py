@@ -6,6 +6,7 @@ from core import db
 from core.config import data_dir
 from core.models import Camera, Recognition
 from conftest import login
+from test_journal import add_visit, place  # noqa: F401 (фикстура)
 
 T0 = datetime(2026, 12, 5, 9, 0, 0)  # 14:00:00 в Asia/Almaty
 
@@ -101,7 +102,8 @@ def test_frames_reject_other_paths(client):
         assert client.get(f"/frames/{path}").status_code == 404, path
 
 
-def test_recipient_sees_only_entry_and_exit_frames(client, make_user):
+def test_recipient_sees_only_entry_and_exit_frames(client, make_user, place):
+    add_visit(place)  # стоянка № 1 платной зоны: её кадры въезда и выезда получателю доступны
     for rel in ("frames/2026/12/05/s000001_entry.jpg", "frames/2026/12/05/s000001_exit.jpg",
                 "frames/2026/12/05/r000001_vehicle.jpg"):
         write_frame(rel)
