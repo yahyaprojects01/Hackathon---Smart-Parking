@@ -12,10 +12,11 @@ __pycache__/
 .claude/
 .playwright-mcp/
 
-# Видео и PDF (ТЗ получено из закрытого чата)
+# Видео, PDF и DOCX (ТЗ и Положение о хакатоне получены из закрытого чата)
 *.avi
 *.mp4
 *.pdf
+*.docx
 
 # Внутренние рабочие документы (ARCHITECTURE 9)
 CLAUDE.md
