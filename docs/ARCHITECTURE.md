@@ -210,7 +210,7 @@
 | id | INTEGER PK | идентификатор камеры в записях |
 | name | TEXT | |
 | source_url | TEXT | `rtsp://…` или путь к файлу в `/data/videos/` |
-| loop | BOOLEAN | для видеофайла: `true` — по кругу, `false` — один раз (раздел 2.1); по умолчанию `true`; для RTSP не используется |
+| loop | BOOLEAN | для видеофайла: `true` — по кругу, `false` — один раз (раздел 2.1); по умолчанию `true`; для RTSP не используется: в списке камер у потока в этой колонке прочерк |
 | enabled | BOOLEAN | |
 | frame_width, frame_height | INTEGER | заполняет `worker` при подключении |
 | status | TEXT | `online`, `offline` (обновляет `worker`) |

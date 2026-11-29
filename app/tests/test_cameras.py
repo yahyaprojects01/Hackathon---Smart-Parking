@@ -39,6 +39,23 @@ def test_add_file_camera_shows_path_and_loop_off(client):
     assert "/data/videos/agh_src1_hrc0.avi" in client.get("/admin/cameras").text
 
 
+def _loop_cells(page: str) -> list[str]:
+    """Текст ячейки «Повторять видеофайл по кругу» (7-я колонка) каждой строки списка камер."""
+    import re
+
+    rows = re.findall(r"<tbody>(.*?)</tbody>", page, re.S)[0].split("<tr")[1:]
+    return [re.sub(r"<[^>]+>|\s+", "", re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)[6]) for row in rows]
+
+
+def test_loop_column_dash_for_stream(client):
+    """Повтор по кругу действует только для видеофайла: у RTSP-потока в колонке прочерк (ARCHITECTURE 4)."""
+    login(client)
+    _add(client, name="Поток")
+    _add(client, name="Файл по кругу", source="/data/videos/agh_src1_hrc0.avi")
+    _add(client, name="Файл один раз", source="/data/videos/agh_src4_hrc0.avi", loop=None)
+    assert _loop_cells(client.get("/admin/cameras").text) == ["—", "Да", "Нет"]
+
+
 def test_invalid_source_is_not_echoed(client):
     login(client)
     bad = "http://user:Leak123@evil/x"
