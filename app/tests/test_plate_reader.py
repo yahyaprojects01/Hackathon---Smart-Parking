@@ -132,6 +132,20 @@ def test_valid_plate_needs_confidence_085():
     assert not usable(R("P406FV", 0.83)) and usable(R("P406FV", 0.85))  # очередь чтения: вторая группа
 
 
+def test_short_plate_outside_templates_not_accepted():
+    """Проверка 29.11.2026 на демо-ролике: у проезжающей машины первые символы номера смазаны,
+    обе OCR 34 раза уверенно читали обрывок `8031`. Вне шаблонов РК номер короче 5 символов не принимается."""
+    fragment, five = Votes(), Votes()
+    for _ in range(34):
+        fragment.add(R("8031", 0.976))
+    for _ in range(5):
+        five.add(R("190AV", 0.95))
+    assert (fragment.result().plate, fragment.result().status, fragment.result().leader) == (None, "unrecognized", "8031")
+    assert (five.result().plate, five.result().status) == ("190AV", "recognized")
+    assert single_crop_result([R("8031", 0.976), R("8031", 0.97)]) is None  # и на одиночном кропе
+    assert not usable(R("8031", 0.976)) and usable(R("190AV", 0.95))  # очередь чтения: вторая группа
+
+
 def test_single_crop_has_no_read_threshold():
     assert single_crop_result([R("191AVO02", 0.9), None]) == "191AVO02"
     assert single_crop_result([R("191AVO02", 0.7), None]) is None  # по шаблону, но уверенность < 0.85

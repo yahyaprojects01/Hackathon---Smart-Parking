@@ -4,7 +4,8 @@
 Прочтение — результат одной OCR-модели. Голос прочтения — средняя уверенность по
 символам без `_`, ×1.0 для номера по шаблону РК и ×0.3 для остальных. Итог трека —
 текст с наибольшей суммой голосов, если за него не меньше 3 прочтений, голосов у него вдвое
-больше, чем у следующего текста, и средняя уверенность не ниже порога (0.85 по шаблону РК, 0.9 — вне).
+больше, чем у следующего текста, и средняя уверенность не ниже порога (0.85 по шаблону РК;
+вне шаблонов — 0.9, и текст не короче 5 символов).
 """
 
 import logging
@@ -32,7 +33,8 @@ CROP_MARGIN = 0.10  # запас кропа машины по краям
 INVALID_WEIGHT = 0.3  # множитель голоса прочтения вне шаблонов РК
 MIN_READS = 3  # прочтений за итоговый номер трека
 LEAD_RATIO = 2.0  # голосов у итогового номера — не меньше чем вдвое больше, чем у следующего текста
-HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности
+HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности…
+MIN_OTHER_LEN = 5  # …и длине: короче — обычно обрывок номера, у которого видна только часть символов (`8031`)
 VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
@@ -64,12 +66,15 @@ class Reading:
 
 def usable(r: Reading) -> bool:
     """Годное прочтение: может дать статус «распознан»."""
-    return acceptable(r.valid, r.confidence)
+    return acceptable(r.text, r.valid, r.confidence)
 
 
-def acceptable(valid: bool, confidence: float) -> bool:
-    """Текст с такой уверенностью может стать итоговым номером."""
-    return confidence >= (VALID_CONF if valid else HIGH_CONF)
+def acceptable(text: str, valid: bool, confidence: float) -> bool:
+    """Текст с такой уверенностью может стать итоговым номером: по шаблону РК — от 0.85,
+    вне шаблонов — от 0.9 и не короче MIN_OTHER_LEN символов."""
+    if valid:
+        return confidence >= VALID_CONF
+    return confidence >= HIGH_CONF and len(text) >= MIN_OTHER_LEN
 
 
 def make_reading(raw: str, char_probs, pad_char: str = "_") -> Reading | None:
@@ -150,7 +155,7 @@ class Votes:
         text, t = lead
         conf = t.mean_confidence
         clear = min_reads == 0 or t.votes >= LEAD_RATIO * self.runner_up_votes(text)
-        if t.count >= min_reads and clear and acceptable(t.valid, conf):
+        if t.count >= min_reads and clear and acceptable(text, t.valid, conf):
             return PlateResult(text, RECOGNIZED, conf, self.count, text)
         return PlateResult(None, UNRECOGNIZED, conf, self.count, text)
 
