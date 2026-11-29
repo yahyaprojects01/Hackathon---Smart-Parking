@@ -1,10 +1,10 @@
-"""Шаблоны ГРНЗ РК (ARCHITECTURE 2.3, п. 3–4) на номерах выборки Wikimedia Commons."""
+"""Шаблоны ГРНЗ РК на номерах выборки Wikimedia Commons."""
 
 import pytest
 
 from core.plates import KZ_LEGAL, KZ_OLD, KZ_PERSON, check, format_plate, normalize
 
-# Правильные номера из labels.csv выборки Commons (hackathon-kit/testsets/commons_kz)
+# Правильные номера из labels.csv выборки фото Wikimedia Commons (в репозиторий не входит)
 KZ_NEW = [
     "191AVO02", "880APE01", "429HUA12", "798AGT03", "015ADM02", "416AEP02", "013ATJ17", "666ALD02",
     "666ALD02", "187ALS01", "960AVK02", "639APU02", "267SZA05", "056AF11", "704FA02", "777NDZ02",

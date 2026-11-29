@@ -1,4 +1,4 @@
-"""Личный кабинет (ARCHITECTURE 6.1): завершённые стоянки, итоги за период, фильтр, страницы, доступ."""
+"""Личный кабинет: завершённые стоянки, итоги за период, фильтр, страницы, доступ."""
 
 from datetime import timedelta
 
@@ -60,7 +60,7 @@ def test_access(client, place, make_user):
     assert client.get("/cabinet").status_code == 403
     client.get("/logout")
     login(client)
-    assert client.get("/cabinet").status_code == 200  # администратор видит кабинет (ARCHITECTURE 6.1)
+    assert client.get("/cabinet").status_code == 200  # администратор видит кабинет
 
 
 def test_recipient_card_back_to_cabinet(client, place, make_user):

@@ -1,4 +1,4 @@
-"""Матрица доступа ARCHITECTURE 6.1: каждый маршрут приложения × каждая роль и вход без учётной записи.
+"""Матрица доступа: каждый маршрут приложения × каждая роль и вход без учётной записи.
 
 Разрешено — ответ не 403 и не перенаправление на вход (200, 303 после формы, 400 при неверных данных,
 404 у живого видео несуществующей камеры: проверка роли идёт раньше). Запрещено — 403.
@@ -111,7 +111,7 @@ def call(client, method, url, form, headers):
 
 
 def is_login_redirect(r) -> bool:
-    """Страница — 303 на вход; HTMX-запрос — 401 с HX-Redirect на вход (ARCHITECTURE 6.1)."""
+    """Страница — 303 на вход; HTMX-запрос — 401 с HX-Redirect на вход."""
     if r.request.headers.get("HX-Request"):
         return r.status_code == 401 and r.headers.get("HX-Redirect") == "/login?required=1"
     return r.status_code == 303 and r.headers["location"].startswith("/login")

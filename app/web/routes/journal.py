@@ -1,4 +1,4 @@
-"""Журнал стоянок, карточка стоянки, исправление номера, выгрузка Excel (п. 4.2 ТЗ, ARCHITECTURE 6.1, 6.4)."""
+"""Журнал стоянок, карточка стоянки, исправление номера, выгрузка Excel (п. 4.2 ТЗ)."""
 
 import logging
 from dataclasses import dataclass
@@ -72,7 +72,7 @@ def ordered(query):
 
 
 def last_deliveries(s, session_ids: list[int]) -> dict[int, Delivery]:
-    """Последняя запись отправки каждой стоянки (повторная отправка меняет ту же запись, ARCHITECTURE 5)."""
+    """Последняя запись отправки каждой стоянки (повторная отправка меняет ту же запись)."""
     if not session_ids:
         return {}
     rows = s.scalars(select(Delivery).where(Delivery.session_id.in_(session_ids)).order_by(Delivery.id))
@@ -80,7 +80,7 @@ def last_deliveries(s, session_ids: list[int]) -> dict[int, Delivery]:
 
 
 def delivery_key(row: ParkingSession, delivery: Delivery | None) -> str | None:
-    """Статус отправки: у активной стоянки — пусто, у завершённой без записи — `delivery.none` (ARCHITECTURE 4)."""
+    """Статус отправки: у активной стоянки — пусто, у завершённой без записи — `delivery.none`."""
     if row.status != "closed":
         return None
     return f"delivery.{delivery.status}" if delivery else "delivery.none"
@@ -170,7 +170,7 @@ def session_card(request: Request, session_id: PathId, user: User = Depends(anyo
 
 @router.post("/sessions/{session_id}/plate")
 def correct_plate(request: Request, session_id: PathId, plate: str = Form(""), user: User = Depends(staff)):
-    """Исправление номера оператором (ARCHITECTURE 6.1): `corrected`, сумма и отправка не меняются."""
+    """Исправление номера оператором: `corrected`, сумма и отправка не меняются."""
     value = normalize_input(plate)
     error = None if CORRECTED_PLATE.match(value) else ("common.required" if not value else "journal.filter_plate_hint")
     if error:
@@ -188,7 +188,7 @@ def correct_plate(request: Request, session_id: PathId, plate: str = Form(""), u
 
 @router.post("/sessions/{session_id}/resend")
 def resend(request: Request, session_id: PathId, user: User = Depends(staff)):
-    """«Отправить повторно» (ARCHITECTURE 5): pending, attempts = 0, при любом статусе; нет записи — создаётся."""
+    """«Отправить повторно»: pending, attempts = 0, при любом статусе; нет записи — создаётся."""
     now = utcnow()
     with session() as s:
         row = s.get(ParkingSession, session_id)

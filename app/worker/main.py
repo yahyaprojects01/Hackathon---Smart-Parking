@@ -1,4 +1,4 @@
-"""ИИ-конвейер (ARCHITECTURE 2.1). Запуск: python -m worker.main
+"""ИИ-конвейер. Запуск: python -m worker.main
 
 Потоки чтения камер, детекция машин с частотой process_fps, трекинг, чтение
 номеров (не больше одного за цикл), автомат стоянок по зонам, живой кадр с зонами,
@@ -27,9 +27,9 @@ from worker.video_source import VideoSource
 
 log = logging.getLogger("worker")
 
-SETTINGS_RELOAD_SEC = 3  # настройки и камеры (ARCHITECTURE 2.1, п. 9)
+SETTINGS_RELOAD_SEC = 3  # настройки и камеры
 ZONES_RELOAD_SEC = 1  # зоны: изменение видно на живом видео не позже чем через 3 с
-RAW_FRAME_SEC = 3  # чистый кадр для редактора зон (ARCHITECTURE 2.1, п. 8)
+RAW_FRAME_SEC = 3  # чистый кадр для редактора зон
 STATS_SEC = 10  # строка скорости обработки в логе
 STOP_JOIN_SEC = 6  # ожидание потоков камер при остановке (чтение RTSP прерывается не дольше 5 с)
 
@@ -59,7 +59,7 @@ class ZoneConfig:
 
 
 def load_zones(s) -> dict[int, list[ZoneConfig]]:
-    """Включённые зоны по камерам и свободные места в каждой (ARCHITECTURE 6.5)."""
+    """Включённые зоны по камерам и свободные места в каждой."""
     active = dict(
         s.execute(
             select(ParkingSession.zone_id, func.count())
@@ -92,7 +92,7 @@ class CameraState:
 class CameraTracking:
     """Трекер камеры, голоса номеров её треков и автоматы её зон. Создаётся на первом
     кадре после запуска worker, включения камеры или возврата в сеть: открытые стоянки
-    загружаются из БД как после перезапуска (ARCHITECTURE 2.1, п. 1; 2.2)."""
+    загружаются из БД как после перезапуска."""
     tracker: VehicleTracker
     plates: PlateTracks
     machines: dict[int, ZoneMachine] = field(default_factory=dict)
@@ -173,7 +173,7 @@ class Pipeline:
     def reload_zones(self) -> None:
         with session() as s:
             self.zones = load_zones(s)
-        # удалённые зоны: открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)
+        # удалённые зоны: открытые стоянки закрываются как при выезде
         current = {z.id for zones in self.zones.values() for z in zones}
         for tracking in self.tracking.values():
             for zid in set(tracking.machines) - current:
@@ -205,7 +205,7 @@ class Pipeline:
         return tracking
 
     def read_plate(self, cid: int, tracking: CameraTracking, frame, tracks: list[Track], in_zones) -> bool:
-        """Одно чтение номера (ARCHITECTURE 2.3, п. 7): трек в зоне или подъезжающий, с наименьшим
+        """Одно чтение номера: трек в зоне или подъезжающий, с наименьшим
         числом прочтений. True — чтение было."""
         if self.plate_reader is None or not tracks:
             return False
@@ -240,7 +240,7 @@ class Pipeline:
 
     @staticmethod
     def plate_labels(tracking: CameraTracking, tracks: list[Track]) -> dict[int, str]:
-        """Номер над рамкой (ARCHITECTURE 2.3, п. 9): итог трека «распознан», иначе — номер его стоянки."""
+        """Номер над рамкой: итог трека «распознан», иначе — номер его стоянки."""
         session_plates = {a.track_id: a.plate for m in tracking.machines.values() for a in m.sessions
                           if a.parked and a.plate}
         out = {}
@@ -322,7 +322,7 @@ class Pipeline:
                 except Exception:
                     log.exception("worker: zones reload failed")
                 next_zones = now + ZONES_RELOAD_SEC
-            read_done = False  # за один цикл читается не больше одного номера (ARCHITECTURE 2.3, п. 7)
+            read_done = False  # за один цикл читается не больше одного номера
             for cid, src in list(self.sources.items()):
                 try:
                     read_done = self.process_camera(cid, src, allow_read=not read_done) or read_done
@@ -359,7 +359,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _handle_stop)
     signal.signal(signal.SIGINT, _handle_stop)
     init_db()
-    options = session_options()  # общие для всех четырёх моделей (ARCHITECTURE 2.1)
+    options = session_options()  # общие для всех четырёх моделей
     pipeline = Pipeline(VehicleDetector(options), PlateReader(options))
     log.info("worker started")
     pipeline.run(_stop)

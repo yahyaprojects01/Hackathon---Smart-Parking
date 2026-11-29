@@ -1,4 +1,4 @@
-"""Расчёт оплаты: все случаи ARCHITECTURE 3.2 и варианты параметров."""
+"""Расчёт оплаты: контрольные длительности и варианты параметров."""
 
 from datetime import datetime, timedelta
 
@@ -32,7 +32,7 @@ def test_tariff_200(seconds, paid, amount):
     assert calculate_seconds(seconds, 200, 15) == Charge(seconds, paid, amount)
 
 
-# Те же 11 длительностей из ARCHITECTURE 3.2 при бесплатном времени 0 и 30 мин (тариф 100 ₸/ч)
+# Те же 11 длительностей при бесплатном времени 0 и 30 мин (тариф 100 ₸/ч)
 FREE_0_CASES = [
     (0, 0, 0),
     (899, 899, 100),

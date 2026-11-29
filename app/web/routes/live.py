@@ -1,4 +1,4 @@
-"""Живое видео и снимок камеры (ARCHITECTURE 6.3). Только для admin и operator."""
+"""Живое видео и снимок камеры. Только для admin и operator."""
 
 import asyncio
 from pathlib import Path
@@ -48,7 +48,7 @@ def live_jpg(camera_id: PathId, user: User = Depends(require("admin", "operator"
 @router.get("/api/cameras/{camera_id}/snapshot")
 def snapshot(camera_id: PathId, user: User = Depends(require("admin", "operator"))):
     """Чистый кадр для редактора зон. Только у включённой камеры в сети: старый кадр
-    выключенной камеры мог быть снят с другого источника (ARCHITECTURE 6.2)."""
+    выключенной камеры мог быть снят с другого источника."""
     path = _frame_file(camera_id, raw=True)
     with session() as s:
         cam = s.get(Camera, camera_id)

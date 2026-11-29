@@ -1,4 +1,4 @@
-"""Госномера РК: нормализация, шаблоны, исправление похожих символов, показ (ARCHITECTURE 2.3)."""
+"""Госномера РК: нормализация, шаблоны, исправление похожих символов, показ."""
 
 import re
 from dataclasses import dataclass
@@ -87,7 +87,7 @@ def format_plate(text: str) -> str:
     return text
 
 
-# Ввод номера человеком (фильтр журнала, исправление номера — ARCHITECTURE 6.1)
+# Ввод номера человеком (фильтр журнала, исправление номера)
 _INPUT_SEPARATORS = re.compile(r"[\s\-._]+")
 _CYRILLIC_LOOKALIKE = str.maketrans("АВЕКМНОРСТУХ", "ABEKMHOPCTYX")
 CORRECTED_PLATE = re.compile(r"^[A-Z0-9]{1,10}$")

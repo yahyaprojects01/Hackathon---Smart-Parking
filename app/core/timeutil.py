@@ -29,14 +29,14 @@ def local_day_start_utc(day: date, tz_name: str | None) -> datetime:
 
 
 def entry_period_utc(date_from: date | None, date_to: date | None, tz_name: str | None):
-    """Фильтр периода по дате въезда, обе даты включительно (ARCHITECTURE 6.1): [начало, конец) в UTC."""
+    """Фильтр периода по дате въезда, обе даты включительно: [начало, конец) в UTC."""
     start = local_day_start_utc(date_from, tz_name) if date_from else None
     end = local_day_start_utc(date_to + timedelta(days=1), tz_name) if date_to else None
     return start, end
 
 
 def fmt_duration(seconds: int | None, t) -> str:
-    """Длительность по I18N, раздел 17: `1 ч 03 мин 05 с`, `16 мин 00 с`, `45 с`, `0 мин`. t — перевод."""
+    """Длительность: `1 ч 03 мин 05 с`, `16 мин 00 с`, `45 с`, `0 мин`. t — перевод."""
     if seconds is None:
         return ""
     seconds = max(0, int(seconds))

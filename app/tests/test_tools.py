@@ -1,4 +1,4 @@
-"""Инструменты этапа 11: заготовки демо-роликов (tools.demo_video) и выборка для разметки (tools.label_set)."""
+"""Инструменты: заготовки демо-роликов (tools.demo_video) и выборка для разметки (tools.label_set)."""
 
 import csv
 from datetime import datetime

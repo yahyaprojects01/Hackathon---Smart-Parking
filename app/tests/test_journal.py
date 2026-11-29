@@ -1,4 +1,4 @@
-"""Журнал стоянок (ARCHITECTURE 6.1): колонки, фильтры по номеру и периоду, HTMX, пагинация, доступ."""
+"""Журнал стоянок: колонки, фильтры по номеру и периоду, HTMX, пагинация, доступ."""
 
 from datetime import datetime, timedelta
 from functools import partial

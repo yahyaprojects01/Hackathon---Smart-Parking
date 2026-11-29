@@ -1,4 +1,4 @@
-"""Автомат стоянок (ARCHITECTURE 2.2) на синтетических последовательностях треков, трекер и зона."""
+"""Автомат стоянок на синтетических последовательностях треков, трекер и зона."""
 
 from datetime import datetime, timedelta
 
@@ -56,7 +56,7 @@ def rows():
         return list(s.query(ParkingSession).order_by(ParkingSession.id))
 
 
-# --- сценарии плана (этап 5) ---
+# --- сценарии стоянок ---
 
 def test_drive_by_creates_no_session(machine):
     run(machine, 0, 6, {1: BOX})  # 6 с в зоне — меньше подтверждения въезда

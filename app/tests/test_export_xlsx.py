@@ -1,4 +1,4 @@
-"""Выгрузка журнала в Excel (ARCHITECTURE 6.4): фильтры, только завершённые, колонка ускорения, итог."""
+"""Выгрузка журнала в Excel: фильтры, только завершённые, колонка ускорения, итог."""
 
 from datetime import datetime, timedelta
 from io import BytesIO

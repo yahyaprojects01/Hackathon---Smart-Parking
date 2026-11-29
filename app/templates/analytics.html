@@ -64,7 +64,7 @@
 {% block scripts %}
 <script src="/static/vendor/chartjs/chart.umd.min.js"></script>
 <script>
-// Графики ARCHITECTURE 6.5: один ряд на одной оси, без легенды, значение — в подсказке.
+// Графики: один ряд на одной оси, без легенды, значение — в подсказке.
 (function () {
   var SERIES = '#257de0', GRID = '#e9ecef', TEXT = '#6c757d';
   var occupancy = {{ occupancy | tojson }};

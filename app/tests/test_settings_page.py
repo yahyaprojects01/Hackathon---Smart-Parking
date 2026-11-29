@@ -1,4 +1,4 @@
-"""Страница «Тариф и параметры» (ARCHITECTURE 4, 6.1)."""
+"""Страница «Тариф и параметры»."""
 
 from core import db
 from core.db import get_settings

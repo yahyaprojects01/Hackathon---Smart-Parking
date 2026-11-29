@@ -1,4 +1,4 @@
-"""Добавление камеры из командной строки (ARCHITECTURE 2.5).
+"""Добавление камеры из командной строки.
 
     docker compose run --rm web python -m core.add_camera
 

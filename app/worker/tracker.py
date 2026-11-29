@@ -1,6 +1,6 @@
-"""Трекинг машин и проверка зоны (ARCHITECTURE 2.1, п. 4–5).
+"""Трекинг машин и проверка зоны.
 
-ByteTrack из supervision 0.30.9 (STACK, раздел 1): frame_rate = process_fps,
+ByteTrack из supervision 0.30.9: frame_rate = process_fps,
 буфер потери трека 10 с. Машина в зоне, если нижний центр её рамки внутри
 полигона (supervision.PolygonZone).
 """
@@ -11,7 +11,7 @@ from dataclasses import dataclass
 import numpy as np
 
 # supervision при импорте и при создании ByteTrack пишет предупреждения об устаревании
-# (ByteTrack вынесен в пакет trackers, STACK, раздел 1) — в логе worker они не нужны
+# (ByteTrack вынесен в пакет trackers) — в логе worker они не нужны
 warnings.filterwarnings("ignore", category=FutureWarning, module=r"supervision(\.|$)")
 warnings.filterwarnings("ignore", message=r".*ByteTrack.*deprecated")
 
@@ -20,8 +20,8 @@ import supervision as sv  # noqa: E402
 from worker.detector import Detection  # noqa: E402
 from worker.live_frame import zone_pixels  # noqa: E402
 
-LOST_TRACK_SEC = 10  # буфер потери трека (ARCHITECTURE 2.1, п. 4)
-MATCH_MIN_IOU = 0.1  # трек ↔ рамка детектора (ARCHITECTURE 2.1, п. 4)
+LOST_TRACK_SEC = 10  # буфер потери трека
+MATCH_MIN_IOU = 0.1  # трек ↔ рамка детектора
 _ANCHOR = (sv.Position.BOTTOM_CENTER,)
 
 
@@ -45,7 +45,7 @@ class VehicleTracker:
             self._bt = sv.ByteTrack(frame_rate=fps, lost_track_buffer=LOST_TRACK_SEC * 30)
 
     def update(self, detections: list[Detection]) -> list[Track]:
-        """Активные треки кадра с их рамками детектора (ARCHITECTURE 2.1, п. 4).
+        """Активные треки кадра с их рамками детектора.
 
         Не update_with_detections: тот сверяет рамку с рамкой фильтра Калмана при IoU ≥ 0.5 и молча
         не выдаёт трек машины, рамка которой быстро растёт (машина подъезжает к камере)."""

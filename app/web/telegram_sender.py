@@ -1,4 +1,4 @@
-"""Отправщик Telegram — фоновая задача в web (ARCHITECTURE 5, п. 4.2 ТЗ).
+"""Отправщик Telegram — фоновая задача в web (п. 4.2 ТЗ).
 
 Каждые 5 с берёт записи deliveries со статусом pending или failed, у которых подошло
 next_attempt_at, и отправляет альбом из кадров въезда и выезда с текстом записи.
@@ -58,7 +58,7 @@ def _error_text(text: str, token: str) -> str:
 
 
 def _call(client: httpx.Client, token: str, method: str, data: dict, files: dict | None = None) -> None:
-    """Один вызов Bot API; любая неудача — SendError с текстом ошибки (ARCHITECTURE 5)."""
+    """Один вызов Bot API; любая неудача — SendError с текстом ошибки."""
     try:
         r = client.post(f"{API_URL}/bot{token}/{method}", data=data, files=files)
     except httpx.HTTPError as e:
@@ -85,7 +85,7 @@ class Record:
 
 
 def record_text(row: ParkingSession, zone_name: str, lang: str, tz: str) -> str:
-    """Текст записи — 7 строк п. 4.2 ТЗ и строка демо-режима при ускорении (I18N, раздел 15)."""
+    """Текст записи — 7 строк п. 4.2 ТЗ и строка демо-режима при ускорении."""
     t = partial(translate, lang)
     lines = [
         t("tg.header"),
@@ -110,7 +110,7 @@ def _frame(rel: str | None) -> Path | None:
 
 
 def send_record(client: httpx.Client, token: str, chat_id: str, record: Record) -> None:
-    """Альбом из двух кадров; без файла кадра — оставшийся кадр или только текст (ARCHITECTURE 5).
+    """Альбом из двух кадров; без файла кадра — оставшийся кадр или только текст.
     Подпись — только у первого фото: Telegram показывает подпись под альбомом, лишь когда она одна."""
     photos = [(name, path) for name, path in (("entry", record.entry_frame), ("exit", record.exit_frame)) if path]
     if len(photos) == 2:
@@ -129,7 +129,7 @@ def send_record(client: httpx.Client, token: str, chat_id: str, record: Record) 
 
 
 def next_after_failure(attempts: int, now: datetime) -> tuple[str, datetime]:
-    """Статус и время следующей попытки после неудачи номер `attempts` (ARCHITECTURE 5)."""
+    """Статус и время следующей попытки после неудачи номер `attempts`."""
     if attempts < FAILED_AFTER:
         return "pending", now + RETRY_SHORT
     return "failed", now + RETRY_LONG
@@ -180,7 +180,7 @@ def run_once(client: httpx.Client, clock: Callable[[], datetime] = utcnow) -> in
             new_status, next_attempt = next_after_failure(attempts + 1, done)
             values = {"status": new_status, "attempts": attempts + 1, "last_error": error, "next_attempt_at": next_attempt}
         with session() as s:
-            # запись поставили в очередь повторно во время попытки — результат не пишется (ARCHITECTURE 5)
+            # запись поставили в очередь повторно во время попытки — результат не пишется
             changed = s.execute(
                 update(Delivery)
                 .where(Delivery.id == delivery_id, Delivery.status == status, Delivery.attempts == attempts,

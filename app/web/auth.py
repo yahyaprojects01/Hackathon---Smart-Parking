@@ -1,4 +1,4 @@
-"""Вход, выход, смена языка, проверка роли (ARCHITECTURE 6.1, 7)."""
+"""Вход, выход, смена языка, проверка роли."""
 
 import logging
 from urllib.parse import urlsplit

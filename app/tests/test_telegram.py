@@ -1,4 +1,4 @@
-"""Отправка в Telegram (ARCHITECTURE 5): текст записи, альбом, повторы, «Отправить повторно», история в карточке."""
+"""Отправка в Telegram: текст записи, альбом, повторы, «Отправить повторно», история в карточке."""
 
 import email
 import json
@@ -224,7 +224,7 @@ def test_enabled_without_token_is_a_failed_attempt(place):
 
 
 def test_requeue_during_attempt_keeps_queue(place, enabled):
-    """Нажали «Отправить повторно», пока шла попытка: результат попытки не затирает очередь (ARCHITECTURE 5)."""
+    """Нажали «Отправить повторно», пока шла попытка: результат попытки не затирает очередь."""
     sid = add_session(place)
     queue(sid, attempts=3)
 

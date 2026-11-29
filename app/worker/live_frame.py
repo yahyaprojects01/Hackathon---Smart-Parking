@@ -1,4 +1,4 @@
-"""Живой кадр с разметкой (ARCHITECTURE 2.1, п. 8): зоны, счётчик мест, рамки машин.
+"""Живой кадр с разметкой: зоны, счётчик мест, рамки машин.
 
 На кадре — только цифры и латиница.
 """
@@ -75,7 +75,7 @@ def draw_zones(image: np.ndarray, zones) -> None:
 def draw_detections(frame: np.ndarray, detections: list[Detection], zones=(), track_ids=None,
                     plates=None) -> np.ndarray:
     """Живой кадр. По индексу рамки: track_ids — номер трека, plates — номер машины для показа:
-    подпись `car #12 191 AVO 02` (ARCHITECTURE 2.3, п. 9)."""
+    подпись `car #12 191 AVO 02`."""
     image = frame.copy()
     draw_zones(image, zones)
     scale = _scale(image)
@@ -97,7 +97,7 @@ EVENT_BOX_COLOR = (0, 0, 255)  # BGR, красный: рамка машины н
 
 
 def draw_event_frame(frame: np.ndarray, bbox, at: datetime, camera_id: int, tz_name: str) -> np.ndarray:
-    """Кадр въезда или выезда (ARCHITECTURE 2.2): рамка машины, в углу дата и время
+    """Кадр въезда или выезда: рамка машины, в углу дата и время
     в часовом поясе из настроек и ID камеры — `05.12.2026 14:02:10  CAM 1`."""
     image = frame.copy()
     scale = _scale(image)

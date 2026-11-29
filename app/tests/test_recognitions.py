@@ -1,4 +1,4 @@
-"""Страница «Распознавания» (ARCHITECTURE 6.1) и выдача кадров /frames/… по ролям."""
+"""Страница «Распознавания» и выдача кадров /frames/… по ролям."""
 
 from datetime import datetime, timedelta
 

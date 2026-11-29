@@ -1,7 +1,7 @@
 #!/bin/sh
-# Сборка демо-роликов эмулятора камеры (ARCHITECTURE 2.5, этап 11 плана) в одноразовом контейнере образа camera.
+# Сборка демо-роликов эмулятора камеры в одноразовом контейнере образа camera.
 #   /videos — data/videos: ролики AGH, заготовки в build/ (размытый src18, титры), сюда пишутся результаты
-#   /src    — hackathon-kit/testsets/kz_open_video/src: видео YouTube (CC BY, список — docs/LICENSES.md, раздел 5)
+#   /src    — hackathon-kit/testsets/kz_open_video/src: видео YouTube (CC BY, авторы — README, «Модели и лицензии»; в репозиторий не входят)
 # Результат: /videos/demo.mp4, /videos/kz.mp4 и /videos/build/kz_eval.mp4 (видео целиком — для замера точности).
 #
 # Порядок (из корня проекта, PowerShell):
@@ -18,7 +18,7 @@ NORM="scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2
 ENC="-an -c:v libx264 -preset veryfast -crf 21 -g 50 -movflags +faststart"
 IN_ZONE=80  # секунд в зоне у каждой машины: при time_scale = 60 — 80 мин, платно 65 мин → 200 ₸
 LEAD=12     # секунд первого кадра перед машиной: дольше буфера потери трека (10 с), иначе трекер
-            # отдаёт ID машины прошлого ролика, пропавшей на склейке, следующей машине (ARCHITECTURE 2.5)
+            # отдаёт ID машины прошлого ролика, пропавшей на склейке, следующей машине
 
 ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 
@@ -50,7 +50,7 @@ join() {  # join <список> <результат>
 : > "$B/demo.txt"
 car src1 /videos/agh_src1_hrc0.avi 20.52 2.4
 car src4 /videos/agh_src4_hrc0.avi 18.0 3.4
-car src18 "$B/agh_src18_blur.avi" 18.0 5.0   # номер размыт: имитация грязного номера (R4)
+car src18 "$B/agh_src18_blur.avi" 18.0 5.0   # номер размыт: имитация грязного номера
 car src8 /videos/agh_src8_hrc0.avi 18.0 6.6
 car src25 /videos/agh_src25_hrc0.avi 20.52 3.2
 title demo title_demo
@@ -64,7 +64,7 @@ part kz kz_night /src/lL-ZPicNdqk.mp4 34 16      # регистратор, Ас�
 title kz title_kz
 join kz /videos/kz.mp4
 
-# --- kz_eval.mp4: все видео целиком — кропы номеров для замера точности (ARCHITECTURE 10) ---
+# --- kz_eval.mp4: все видео целиком — кропы номеров для замера точности ---
 # Слайд-шоу 4oAPkPiyczk не берётся: машины соседних фото стоят на одном месте кадра, и трекер склеивает их в один трек
 : > "$B/eval.txt"
 for v in ${EVAL_VIDEOS:-MbGFly5jPN4 INuDdfls0Cc V_1ReuhW5pE tcOWKd57pBM jlGt8qSTZgI pkyd4sWBQu0 lL-ZPicNdqk B3srhnEmVKY}; do

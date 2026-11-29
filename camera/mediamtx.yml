@@ -1,4 +1,4 @@
-# Эмулятор IP-камеры для демо (ARCHITECTURE 2.5): ролик из /videos транслируется по кругу как RTSP-поток.
+# Эмулятор IP-камеры для демо: ролик из /videos транслируется по кругу как RTSP-поток.
 # Камеры в системе: rtsp://camera:8554/demo (demo.mp4) и rtsp://camera:8554/kz (kz.mp4). Смена ролика: заменить файл, затем docker compose restart camera.
 logLevel: info
 

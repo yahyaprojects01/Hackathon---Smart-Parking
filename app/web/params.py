@@ -1,7 +1,7 @@
 """ID записи в адресе и в форме: целое от 1 до предела INTEGER в SQLite.
 
 Число вне диапазона (и не число) — ошибка проверки запроса, а не падение сервера:
-обработчик в web.main показывает страницу `common.not_found` (ARCHITECTURE 6.1).
+обработчик в web.main показывает страницу `common.not_found`.
 """
 
 from typing import Annotated

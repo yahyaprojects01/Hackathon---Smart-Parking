@@ -1,4 +1,4 @@
-"""Страница «Каналы отправки» (ARCHITECTURE 5, 6.1): маска токена, сохранение, тестовое сообщение, доступ."""
+"""Страница «Каналы отправки»: маска токена, сохранение, тестовое сообщение, доступ."""
 
 import logging
 
@@ -63,7 +63,7 @@ def test_enable_requires_token_and_chat(client):
 
 
 def test_wrong_token_format_is_saved(client):
-    """Неверный токен сохраняется: записи дойдут до «Ошибка отправки» (ARCHITECTURE 5)."""
+    """Неверный токен сохраняется: записи дойдут до «Ошибка отправки»."""
     login(client)
     assert save(client, enabled="1", bot_token="wrong-token", chat_id="42").status_code == 303
     assert settings()["telegram_bot_token"] == "wrong-token"

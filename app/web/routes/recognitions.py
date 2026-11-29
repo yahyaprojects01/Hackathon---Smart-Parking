@@ -1,4 +1,4 @@
-"""Страница «Распознавания» (п. 4.1 ТЗ, ARCHITECTURE 2.4) и кадры стоянок и распознаваний."""
+"""Страница «Распознавания» (п. 4.1 ТЗ) и кадры стоянок и распознаваний."""
 
 import re
 
@@ -16,7 +16,7 @@ from web.templating import render
 
 router = APIRouter()
 
-# frames/2026/12/05/s000123_entry.jpg, frames/2026/12/05/r000456_vehicle.jpg (ARCHITECTURE 4);
+# frames/2026/12/05/s000123_entry.jpg, frames/2026/12/05/r000456_vehicle.jpg;
 # номер дополняется нулями до 6 цифр, с миллионной записи цифр становится больше
 FRAME_PATH = re.compile(r"^frames/\d{4}/\d{2}/\d{2}/(s\d{6,}_(entry|exit)|r\d{6,}_(vehicle|plate))\.jpg$")
 SESSION_FRAME = re.compile(r"_(entry|exit)\.jpg$")
@@ -34,7 +34,7 @@ def recognitions(request: Request, page: str | None = None, user: User = Depends
 
 @router.get("/frames/{path:path}")
 def frame(path: str, user: User = Depends(require("admin", "operator", "recipient"))):
-    """Кадры только после входа (ARCHITECTURE 4): получателю — только кадры въезда и выезда."""
+    """Кадры только после входа: получателю — только кадры въезда и выезда."""
     if not FRAME_PATH.match(path):
         raise HTTPException(status_code=404)
     if user.role == "recipient" and not SESSION_FRAME.search(path):

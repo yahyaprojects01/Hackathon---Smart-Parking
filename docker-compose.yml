@@ -1,4 +1,4 @@
-# Smart Parking (ARCHITECTURE 1). Запуск: docker compose up -d --build
+# Smart Parking. Запуск: docker compose up -d --build
 # Профиль demo добавляет эмулятор камеры и публичную ссылку для жюри: docker compose --profile demo up -d
 
 x-app: &app
@@ -11,7 +11,7 @@ x-app: &app
 services:
   web:
     <<: *app
-    # один процесс uvicorn: отправщик Telegram работает внутри web (ARCHITECTURE 1)
+    # один процесс uvicorn: отправщик Telegram работает внутри web
     command: ["uvicorn", "web.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       DATA_DIR: /data
@@ -19,7 +19,7 @@ services:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD не задан в .env}
     ports:
-      # по умолчанию только с этого компьютера; на сервере WEB_BIND=0.0.0.0 (ARCHITECTURE 7)
+      # по умолчанию только с этого компьютера; на сервере WEB_BIND=0.0.0.0
       - "${WEB_BIND:-127.0.0.1}:8000:8000"
 
   worker:
@@ -29,7 +29,7 @@ services:
       DATA_DIR: /data
 
   camera:
-    # эмулятор IP-камеры для демо (ARCHITECTURE 2.5): rtsp://camera:8554/demo, порт наружу не открыт
+    # эмулятор IP-камеры для демо: rtsp://camera:8554/demo, порт наружу не открыт
     image: bluenviron/mediamtx:1.21.4-ffmpeg
     profiles: ["demo"]
     volumes:

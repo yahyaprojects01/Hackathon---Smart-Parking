@@ -1,4 +1,4 @@
-"""Подключение SQLite (WAL), создание схемы, настройки по умолчанию (ARCHITECTURE 4)."""
+"""Подключение SQLite (WAL), создание схемы, настройки по умолчанию."""
 
 import logging
 import time
@@ -14,7 +14,7 @@ from core.models import Base, Setting
 
 log = logging.getLogger(__name__)
 
-# Значения по умолчанию таблицы settings (ARCHITECTURE 4). Хранятся строками.
+# Значения по умолчанию таблицы settings. Хранятся строками.
 DEFAULT_SETTINGS: dict[str, str] = {
     "tariff_per_hour": "100",
     "free_minutes": "15",

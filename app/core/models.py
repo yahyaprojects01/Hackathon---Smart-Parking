@@ -1,4 +1,4 @@
-"""Модели SQLAlchemy по ARCHITECTURE, раздел 4. Все даты — UTC без часового пояса."""
+"""Модели SQLAlchemy: схема БД. Все даты — UTC без часового пояса."""
 
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -123,12 +123,12 @@ class Delivery(Base):
 
 
 def mask_source_ui(source: str) -> str:
-    """Адрес камеры в интерфейсе и логах: `rtsp://***` (ARCHITECTURE 7); путь к файлу — как есть."""
+    """Адрес камеры в интерфейсе и логах: `rtsp://***`; путь к файлу — как есть."""
     return "rtsp://***" if "://" in source else source
 
 
 def mask_source_host(source: str) -> str:
-    """Адрес камеры в выводе `core.add_camera`: `rtsp://***@хост/…` (ARCHITECTURE 2.5).
+    """Адрес камеры в выводе `core.add_camera`: `rtsp://***@хост/…`.
 
     Логин, пароль и путь потока не показываются никогда; хост виден, чтобы
     проверить, что введён нужный адрес. Путь к видеофайлу показывается как есть.

@@ -1,4 +1,4 @@
-"""Конфигурация из переменных окружения и настройка логов (ARCHITECTURE 7, 8)."""
+"""Конфигурация из переменных окружения и настройка логов."""
 
 import logging
 import os
@@ -29,9 +29,9 @@ def admin_credentials() -> tuple[str, str]:
 
 
 # Адрес камеры с логином и паролем не должен попасть в логи ни одного сервиса:
-# любой rtsp-адрес в сообщении заменяется маской (ARCHITECTURE 7).
+# любой rtsp-адрес в сообщении заменяется маской.
 _RTSP_RE = re.compile(r"rtsps?://\S+", re.IGNORECASE)
-# Токен Telegram в адресе запроса: https://api.telegram.org/bot<токен>/… (ARCHITECTURE 7)
+# Токен Telegram в адресе запроса: https://api.telegram.org/bot<токен>/…
 _BOT_TOKEN_RE = re.compile(r"bot\d+:[A-Za-z0-9_-]+")
 
 

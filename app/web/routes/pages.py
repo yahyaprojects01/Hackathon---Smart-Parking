@@ -1,4 +1,4 @@
-"""Страницы: мониторинг (живое видео, свободные места, стоянки и события) и аналитика (ARCHITECTURE 6.1, 6.5)."""
+"""Страницы: мониторинг (живое видео, свободные места, стоянки и события) и аналитика."""
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select

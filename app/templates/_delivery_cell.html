@@ -1,4 +1,4 @@
-{# Ячейка «Статус отправки» журнала; её же возвращает «Отправить повторно» через HTMX (ARCHITECTURE 5) #}
+{# Ячейка «Статус отправки» журнала; её же возвращает «Отправить повторно» через HTMX #}
 <div class="d-flex align-items-center gap-2">
   {% if d == 'delivery.sent' %}<span class="text-success"><i class="bi bi-check2-circle"></i> {{ t(d) }}</span>
   {% elif d == 'delivery.failed' %}<span class="text-danger"><i class="bi bi-exclamation-triangle"></i> {{ t(d) }}</span>

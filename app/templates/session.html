@@ -22,7 +22,7 @@
 <div class="row g-4">
   <div class="col-xl-8">
     <div class="row g-3">
-      {# кандидат кадра выезда активной стоянки не показывается (ARCHITECTURE 6.1) #}
+      {# кандидат кадра выезда активной стоянки не показывается #}
       {% set exit_frame = r.exit_frame_path if r.status == 'closed' else none %}
       {% for key, frame in [('session.entry_frame', r.entry_frame_path), ('session.exit_frame', exit_frame)] %}
       <div class="col-md-6">

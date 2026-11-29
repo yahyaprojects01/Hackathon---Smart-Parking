@@ -26,7 +26,7 @@
           <label class="form-check-label" for="ch-enabled">{{ t('ch.enabled') }}</label>
         </div>
         <div class="mb-3">
-          {# сохранённый токен в форму не возвращается: пустое поле — без изменений (ARCHITECTURE 5) #}
+          {# сохранённый токен в форму не возвращается: пустое поле — без изменений #}
           <label class="form-label" for="ch-token">{{ t('ch.bot_token') }}</label>
           <input class="form-control font-monospace {% if errors.bot_token %}is-invalid{% endif %}" id="ch-token" name="bot_token"
                  type="password" autocomplete="off" spellcheck="false" placeholder="{{ token_mask }}">

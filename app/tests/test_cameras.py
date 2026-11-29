@@ -48,7 +48,7 @@ def _loop_cells(page: str) -> list[str]:
 
 
 def test_loop_column_dash_for_stream(client):
-    """Повтор по кругу действует только для видеофайла: у RTSP-потока в колонке прочерк (ARCHITECTURE 4)."""
+    """Повтор по кругу действует только для видеофайла: у RTSP-потока в колонке прочерк."""
     login(client)
     _add(client, name="Поток")
     _add(client, name="Файл по кругу", source="/data/videos/agh_src1_hrc0.avi")
@@ -119,7 +119,7 @@ def test_live_endpoints(client, make_user, fresh_db):
     r = client.get(f"/api/cameras/{cid}/live.jpg")
     assert (r.status_code, r.headers["content-type"], r.content) == (200, "image/jpeg", b"\xff\xd8live\xff\xd9")
     assert "no-store" in r.headers["cache-control"]
-    # чистый кадр — только у включённой камеры в сети (ARCHITECTURE 6.2)
+    # чистый кадр — только у включённой камеры в сети
     assert client.get(f"/api/cameras/{cid}/snapshot").status_code == 404
     with db.session() as s:
         s.get(Camera, cid).status = "online"

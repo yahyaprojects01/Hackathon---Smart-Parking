@@ -12,7 +12,7 @@ from core.models import User
 from core.plates import format_plate
 from core.timeutil import fmt_datetime, fmt_duration
 
-# (ключ перевода, путь, роли) — ARCHITECTURE 6.1
+# (ключ перевода, путь, роли)
 NAV_MAIN = [
     ("nav.monitoring", "/", {"admin", "operator"}),
     ("nav.journal", "/journal", {"admin", "operator"}),

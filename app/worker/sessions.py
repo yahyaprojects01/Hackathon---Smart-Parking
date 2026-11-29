@@ -1,4 +1,4 @@
-"""Автомат стоянок одной зоны (ARCHITECTURE 2.2).
+"""Автомат стоянок одной зоны.
 
 OUTSIDE → PARKED: машина непрерывно в зоне enter_confirm_sec (кадр без трека —
 пропуск детекции — отсчёт не прерывает, прерывает только трек вне зоны);
@@ -9,7 +9,7 @@ PARKED → LOST: трека стоянки нет в зоне. LOST → PARKED: 
 и совпал с номером стоянки. LOST → CLOSED: машины нет в зоне exit_confirm_sec;
 выезд = последний кадр в зоне.
 
-Номер стоянки — итог суммы голосов всех привязанных к ней треков (ARCHITECTURE 2.3, п. 8).
+Номер стоянки — итог суммы голосов всех привязанных к ней треков.
 Состояние активных стоянок пишется в БД раз в 5 с. После перезапуска (и после
 простоя камеры) открытые стоянки загружаются в LOST, отсчёт выезда идёт
 с первого обработанного кадра.
@@ -78,7 +78,7 @@ class ActiveSession:
             self.votes.append(votes)
 
     def refresh_plate(self) -> bool:
-        """Текущий итог номера стоянки (ARCHITECTURE 2.3, п. 6, 8). True — номер или статус изменились."""
+        """Текущий итог номера стоянки. True — номер или статус изменились."""
         if self.plate_status == "corrected":
             return False
         res = Votes.merged(self.votes).result()
@@ -105,7 +105,7 @@ class ActiveSession:
 
 
 def frame_path(session_id: int, entry_at: datetime, kind: str) -> str:
-    """Путь кадра стоянки относительно /data (ARCHITECTURE 4): frames/2026/12/05/s000123_entry.jpg."""
+    """Путь кадра стоянки относительно /data: frames/2026/12/05/s000123_entry.jpg."""
     return f"frames/{entry_at:%Y/%m/%d}/s{session_id:06d}_{kind}.jpg"
 
 
@@ -229,7 +229,7 @@ class ZoneMachine:
         return best
 
     def _plate_target(self, tid: int, plates: PlateTracks | None) -> ActiveSession | None:
-        """Лидер голосования нового трека набрал ≥ 3 прочтений и совпал с номером стоянки (ARCHITECTURE 2.2)."""
+        """Лидер голосования нового трека набрал ≥ 3 прочтений и совпал с номером стоянки."""
         votes = plates.peek(tid) if plates is not None else None
         lead = votes.leader() if votes is not None else None
         if lead is None or lead[1].count < MIN_READS:
@@ -256,7 +256,7 @@ class ZoneMachine:
             a = ActiveSession(id=row.id, entry_at=row.entry_at, last_bbox=shot.bbox, last_seen_at=shot.at,
                               exit_frame_path=row.exit_frame_path)
             if plates is not None:
-                # запись трека, открывшего стоянку (ARCHITECTURE 2.4), и его голоса — голоса стоянки
+                # запись трека, открывшего стоянку, и его голоса — голоса стоянки
                 row.recognition_id = plates.open_record(s, tid, row.entry_frame_path, row.entry_at)
                 a.bind(plates.votes(tid, shot.at))
                 a.refresh_plate()
@@ -270,7 +270,7 @@ class ZoneMachine:
 
     @staticmethod
     def _apply_plate(s, row: ParkingSession, a: ActiveSession) -> None:
-        """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается (ARCHITECTURE 2.3, п. 8).
+        """Номер стоянки в строку БД. Исправленный оператором номер не перезаписывается.
 
         Запись условная (`WHERE plate_status <> 'corrected'`) и строка перечитывается в той же транзакции:
         исправление, которое оператор сохранил между чтением строки и записью, тоже остаётся.
@@ -330,17 +330,17 @@ class ZoneMachine:
                 s.commit()
         self.sessions.remove(a)
         if plates is not None:
-            # трекер может отдать ID этих треков другой машине: её номер — заново (ARCHITECTURE 2.2)
+            # трекер может отдать ID этих треков другой машине: её номер — заново
             plates.release(a.votes, now or a.last_seen_at)
 
     def close_all(self, tz: str, plates: PlateTracks | None = None, now: datetime | None = None) -> None:
-        """Зону удалили: все её открытые стоянки закрываются как при выезде (ARCHITECTURE 2.2)."""
+        """Зону удалили: все её открытые стоянки закрываются как при выезде."""
         for a in list(self.sessions):
             self._close(a, tz, plates, now)
 
 
 def close_row(s, row: ParkingSession, exit_at: datetime) -> None:
-    """Единственный путь закрытия стоянки (ARCHITECTURE 3.1, 4): выезд — последний кадр машины в зоне,
+    """Единственный путь закрытия стоянки: выезд — последний кадр машины в зоне,
     расчёт по настройкам, прочитанным в этой же транзакции, снимок тарифа в записи и запись deliveries,
     если Telegram включён. Коммит — у вызывающего."""
     settings = get_settings(s)

@@ -125,7 +125,7 @@ def test_demo_banner(client):
 
 def test_htmx_without_login_reloads_whole_page(client, make_user):
     """Вход истёк или пользователь заблокирован, пока открыт мониторинг: фрагмент не получает страницу входа,
-    а перезагружает всю страницу на вход (ARCHITECTURE 6.1)."""
+    а перезагружает всю страницу на вход."""
     hx = {"HX-Request": "true"}
     for url in ("/monitoring/summary", "/monitoring/cameras/1/status", "/journal?plate=1", "/cabinet?from=2026-12-05"):
         r = client.get(url, headers=hx, follow_redirects=False)

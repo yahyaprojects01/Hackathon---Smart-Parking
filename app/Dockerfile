@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Один образ для web и worker (ARCHITECTURE 1, 9)
+# Один образ для web и worker
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \

@@ -1,4 +1,4 @@
-"""Чтение госномера (ARCHITECTURE 2.3) и записи распознаваний (ARCHITECTURE 2.4).
+"""Чтение госномера и записи распознаваний.
 
 Чтение — один проход по треку: детектор номера на кропе машины и обе OCR-модели.
 Прочтение — результат одной OCR-модели. Голос прочтения — средняя уверенность по
@@ -33,7 +33,7 @@ INVALID_WEIGHT = 0.3  # множитель голоса прочтения вн�
 MIN_READS = 3  # прочтений за итоговый номер трека
 LEAD_RATIO = 2.0  # голосов у итогового номера — не меньше чем вдвое больше, чем у следующего текста
 HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности
-VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный (ARCHITECTURE 2.3, п. 6)
+VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
 READ_INTERVAL_SEC = 1
@@ -63,12 +63,12 @@ class Reading:
 
 
 def usable(r: Reading) -> bool:
-    """Годное прочтение: может дать статус «распознан» (ARCHITECTURE 2.3, п. 6, 7)."""
+    """Годное прочтение: может дать статус «распознан»."""
     return acceptable(r.valid, r.confidence)
 
 
 def acceptable(valid: bool, confidence: float) -> bool:
-    """Текст с такой уверенностью может стать итоговым номером (ARCHITECTURE 2.3, п. 6)."""
+    """Текст с такой уверенностью может стать итоговым номером."""
     return confidence >= (VALID_CONF if valid else HIGH_CONF)
 
 
@@ -142,7 +142,7 @@ class Votes:
         return max((t.votes for text, t in self.by_text.items() if text != leader), default=0.0)
 
     def result(self, min_reads: int = MIN_READS) -> PlateResult:
-        """ARCHITECTURE 2.3, п. 6. min_reads = 0 — одиночный кроп при измерении точности (раздел 10):
+        """min_reads = 0 — одиночный кроп при измерении точности:
         без порогов числа прочтений и перевеса над следующим текстом."""
         lead = self.leader()
         if lead is None:
@@ -184,7 +184,7 @@ def vehicle_crop_box(bbox, width: int, height: int) -> tuple[int, int, int, int]
 
 
 class PlateReader:
-    """Детектор номера и обе OCR-модели с общими SessionOptions (ARCHITECTURE 2.1)."""
+    """Детектор номера и обе OCR-модели с общими SessionOptions."""
 
     def __init__(self, options, models_dir: Path = MODELS_DIR):
         # библиотеки импортируются здесь: тестам без моделей они не нужны
@@ -251,7 +251,7 @@ class PlateReader:
 
 def read_candidates(tracks: list[Track], zones, in_zone_ids: set[int], width: int, height: int) -> list[Track]:
     """Треки в зоне и подъезжающие: нижний центр рамки не дальше 0,15 × ширины кадра от полигона.
-    Камера без зон только распознаёт номера: читаются все треки (ARCHITECTURE 2.1, п. 6)."""
+    Камера без зон только распознаёт номера: читаются все треки."""
     if not zones:
         return list(tracks)
     limit = APPROACH_SHARE * width
@@ -353,10 +353,10 @@ class PlateTracks:
         tp = self.tracks.get(tid)
         return tp.votes.result() if tp is not None else None
 
-    # --- бюджет чтения (ARCHITECTURE 2.3, п. 7) ---
+    # --- бюджет чтения ---
 
     def pick(self, now: datetime, candidates: list[Track]) -> Track | None:
-        """Трек для чтения в этом цикле, не чаще раза в 1 с (устоялся — в 10 с), ARCHITECTURE 2.3, п. 7.
+        """Трек для чтения в этом цикле, не чаще раза в 1 с (устоялся — в 10 с).
         Сначала треки без чтений и треки, чьё последнее чтение дало годное прочтение; трек, чьё последнее
         чтение годного прочтения не дало (дальняя машина, нечитаемый номер), — только если таких нет.
         Внутри группы — с наименьшим числом чтений: считаются чтения, а не прочтения, иначе трек с
@@ -395,7 +395,7 @@ class PlateTracks:
             tp.best = {k: tp.best[k] for k in keep}
         tp.dirty = True
 
-    # --- записи распознаваний (ARCHITECTURE 2.4) ---
+    # --- записи распознаваний ---
 
     def _fill(self, row: Recognition, tp: TrackPlate) -> None:
         res = tp.votes.result()
@@ -468,7 +468,7 @@ class PlateTracks:
             self._safe_save(tp, now)
 
     def release(self, votes: list, now: datetime) -> None:
-        """Стоянка закрыта: треки с этими голосами завершаются (ARCHITECTURE 2.2). Если трекер отдаст
+        """Стоянка закрыта: треки с этими голосами завершаются. Если трекер отдаст
         тот же ID другой машине, её номер считается заново, а не наследует прочтения уехавшей."""
         for tid, tp in list(self.tracks.items()):
             if any(tp.votes is v for v in votes):

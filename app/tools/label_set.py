@@ -1,4 +1,4 @@
-"""Выборка кропов номеров для разметки (ARCHITECTURE 10, п. 1–2).
+"""Выборка кропов номеров для разметки.
 
 Запуск: docker compose run --rm web python -m tools.label_set /data/testsets/kz_video --camera 1
 
@@ -28,7 +28,7 @@ from core.models import Recognition
 
 CATEGORY = {plates.KZ_PERSON: "kz_new", plates.KZ_LEGAL: "kz_new", plates.KZ_OLD: "kz_old"}
 CATEGORIES = ("kz_new", "kz_old", "other")
-MIN_CROP_WIDTH = 40  # уже — номер не читает и человек (ARCHITECTURE 10, п. 2)
+MIN_CROP_WIDTH = 40  # уже — номер не читает и человек
 
 
 def category(plate: str | None) -> str:

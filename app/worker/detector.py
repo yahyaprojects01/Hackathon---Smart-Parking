@@ -1,6 +1,6 @@
-"""Детекция машин: RF-DETR Nano через ONNX Runtime (ARCHITECTURE 2.1, п. 3).
+"""Детекция машин: RF-DETR Nano через ONNX Runtime.
 
-Вход и выход модели — hackathon-kit/README.md: вход 384×384 RGB с нормализацией
+Вход и выход модели: вход 384×384 RGB с нормализацией
 ImageNet, выход — 300 рамок (cx, cy, w, h в долях кадра) и логиты 91 класса COCO.
 """
 
@@ -22,7 +22,7 @@ _STD = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
 
 def session_options() -> ort.SessionOptions:
-    """Общие настройки всех моделей (ARCHITECTURE 2.1): без спиннинга потоков, без шумного лога."""
+    """Общие настройки всех моделей: без спиннинга потоков, без шумного лога."""
     so = ort.SessionOptions()
     so.log_severity_level = 3
     so.add_session_config_entry("session.intra_op.allow_spinning", "0")

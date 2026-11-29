@@ -1,4 +1,4 @@
-"""Чтение номеров (ARCHITECTURE 2.3), записи распознаваний (2.4) и номер стоянки (2.3, п. 8)."""
+"""Чтение номеров, записи распознаваний и номер стоянки."""
 
 from datetime import datetime, timedelta
 
@@ -67,7 +67,7 @@ def recognitions():
 
 def test_reading_confidence_skips_pad_chars_and_corrects_new_format():
     r = make_reading("191AV002_", [0.9, 0.9, 0.9, 0.8, 0.8, 0.5, 0.9, 0.9, 0.01])
-    assert r.text == "191AVO02" and r.valid  # исправление по позиции (этап 2)
+    assert r.text == "191AVO02" and r.valid  # исправление похожих символов по позиции
     assert r.confidence == pytest.approx((0.9 * 5 + 0.8 * 2 + 0.5) / 8)
     assert make_reading("____", [0.9] * 4) is None
 
@@ -107,7 +107,7 @@ def test_foreign_plate_recognized_only_with_high_confidence():
 
 
 def test_leader_needs_twice_the_votes_of_runner_up():
-    """ARCHITECTURE 2.3, п. 6: замер 26.11.2026 — спорный мелкий номер (перевес 1,1–1,4) не принимается."""
+    """Замер 26.11.2026: спорный мелкий номер (перевес 1,1–1,4) не принимается."""
     close, clear = Votes(), Votes()
     for v in (close, clear):
         for _ in range(3):
@@ -121,7 +121,7 @@ def test_leader_needs_twice_the_votes_of_runner_up():
 
 
 def test_valid_plate_needs_confidence_085():
-    """ARCHITECTURE 2.3, п. 6, замер 29.11.2026: на размытом номере одна OCR выдумывает правдоподобный номер
+    """Замер 29.11.2026: на размытом номере одна OCR выдумывает правдоподобный номер
     старого образца с уверенностью 0,36–0,83 (`P406FV`), вторая молчит — такой номер не принимается."""
     blurred, clear = Votes(), Votes()
     for _ in range(5):
@@ -192,7 +192,7 @@ def test_track_without_plate_does_not_starve_others():
 
 
 def test_readable_plate_read_every_second_among_many_far_cars():
-    """ARCHITECTURE 2.3, п. 7: замер 26.11.2026 — 10–15 машин в кадре видеорегистратора. Дальние машины
+    """Замер 26.11.2026: 10–15 машин в кадре видеорегистратора. Дальние машины
     с мусорными прочтениями (вне шаблонов, уверенность < 0.9) не отнимают чтения у ближней."""
     p = PlateTracks(1)
     far = [track(i, (100 * i, 100, 100 * i + 40, 130), i) for i in range(2, 12)]
@@ -238,7 +238,7 @@ def test_read_candidates_in_zone_and_approaching():
 
 
 def test_camera_without_zones_reads_every_track():
-    """Камера без зон только распознаёт номера: кандидаты — все треки (ARCHITECTURE 2.1, п. 6)."""
+    """Камера без зон только распознаёт номера: кандидаты — все треки."""
     tracks = [track(1, (300, 300, 450, 500)), track(2, (0, 0, 120, 200), 1)]
     assert [t.id for t in read_candidates(tracks, (), set(), 1280, 720)] == [1, 2]
     assert read_candidates([], (), set(), 1280, 720) == []
@@ -341,7 +341,7 @@ def test_session_plate_written_while_active_and_final_at_close(zone_ids):
 def test_session_votes_sum_over_relinked_tracks(zone_ids):
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
-    # польский номер с уверенностью 0.95 ≥ 0.9 — «распознан» (ARCHITECTURE 2.3, п. 6)
+    # польский номер с уверенностью 0.95 ≥ 0.9 — «распознан»
     run(m, p, 0, 11, {1: BOX}, reads={1: "KMI77EV"})
     assert sessions()[0].plate == "KMI77EV"
     run(m, p, 11, 14)  # трек пропал в зоне
@@ -353,8 +353,8 @@ def test_session_votes_sum_over_relinked_tracks(zone_ids):
 
 
 def test_reused_track_id_after_close_starts_fresh_plate(zone_ids):
-    """Трекер отдал ID уехавшей машины новой машине на том же месте: её номер считается заново
-    (ARCHITECTURE 2.2), запись распознавания — новая, с номером захода в track_uid (ARCHITECTURE 2.4)."""
+    """Трекер отдал ID уехавшей машины новой машине на том же месте: её номер считается заново,
+    запись распознавания — новая, с номером захода в track_uid."""
     cid, zid = zone_ids
     m, p = ZoneMachine(cid, zid), PlateTracks(cid)
     run(m, p, 0, 15, {1: BOX}, reads={1: "191AVO02"})

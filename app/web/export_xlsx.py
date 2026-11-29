@@ -1,4 +1,4 @@
-"""Выгрузка журнала в Excel (ARCHITECTURE 6.4): только завершённые стоянки, итог по сумме."""
+"""Выгрузка журнала в Excel: только завершённые стоянки, итог по сумме."""
 
 from datetime import date, datetime
 from functools import partial

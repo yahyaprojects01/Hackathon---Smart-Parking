@@ -1,4 +1,4 @@
-"""Переводы RU/KK из app/locales (строки — docs/I18N.md, одобрены носителем языка)."""
+"""Переводы RU/KK из app/locales (казахские строки одобрены носителем языка)."""
 
 import json
 import logging

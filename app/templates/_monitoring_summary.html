@@ -1,4 +1,4 @@
-{# Панель мониторинга: обновляется одним фрагментом каждые 3 с (ARCHITECTURE 6.1 «Мониторинг») #}
+{# Панель мониторинга: обновляется одним фрагментом каждые 3 с #}
 {% macro plate_link(r) -%}
 <a class="text-decoration-none" href="/sessions/{{ r.id }}">
   {%- if r.plate %}<span class="sp-plate">{{ format_plate(r.plate) }}</span>
