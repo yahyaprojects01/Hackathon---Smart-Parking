@@ -18,10 +18,6 @@ __pycache__/
 *.pdf
 *.docx
 
-# Внутренние рабочие документы (ARCHITECTURE 9)
+# Документы проекта: в репозиторий из документов попадает только README.md
 CLAUDE.md
-docs/IMPLEMENTATION_PLAN.md
-docs/CHECKLIST.md
-docs/I18N.md
-docs/README_DRAFT.md
-docs/OPEN_QUESTIONS.md
+docs/
