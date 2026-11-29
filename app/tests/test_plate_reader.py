@@ -146,6 +146,69 @@ def test_short_plate_outside_templates_not_accepted():
     assert not usable(R("8031", 0.976)) and usable(R("190AV", 0.95))  # очередь чтения: вторая группа
 
 
+def read_once(v: Votes, readings, width=80) -> Votes:
+    for r in readings:
+        v.add(r)
+    v.confirm(readings, width)
+    return v
+
+
+def test_plate_confirmed_on_one_read():
+    """Замер 29.11.2026 на видео из Караганды: камера проходит мимо стоящей машины и читает номер 1–2 раза.
+    Номер, который обе модели подтвердили на одном чтении, принимается без 3 прочтений."""
+    one = read_once(Votes(), [R("706ANZ09", 0.97), R("106ANZ09", 0.74)])  # вторая модель — отличие в 1 символе
+    assert (one.result().plate, one.result().status) == ("706ANZ09", "recognized")
+    assert one.result().confidence == pytest.approx(0.97)
+    same = read_once(Votes(), [R("859ARB09", 0.995), R("859ARB09", 0.99)])
+    assert same.result().plate == "859ARB09"
+    both = read_once(Votes(), [R("899HHA09", 0.955), R("899WHA09", 0.997)])  # оба проходят — более уверенный
+    assert both.confirmed == {"899WHA09"} and both.result().plate == "899WHA09"
+    # спор об одном символе, перевеса вдвое нет: решает подтверждение
+    dispute = Votes()
+    for _ in range(3):
+        read_once(dispute, [R("101QAA09", 0.99), R("101OAA09", 0.96)])
+    assert dispute.result().plate == "101QAA09"
+
+
+def test_plate_not_confirmed():
+    weak = read_once(Votes(), [R("706ANZ09", 0.94), R("706ANZ09", 0.94)])  # ниже 0.95
+    far = read_once(Votes(), [R("706ANZ09", 0.97), R("106AMZ09", 0.9)])  # отличие в 2 символах
+    alone = read_once(Votes(), [R("706ANZ09", 0.99)])  # вторая модель ничего не прочла
+    small = read_once(Votes(), [R("Z585LHM", 0.997), R("Z505LHM", 0.85)], width=43)  # мельче 50 пикселей
+    other = read_once(Votes(), [R("KMI77EV", 0.99), R("KMI77EV", 0.99)])  # вне шаблонов РК
+    for v in (weak, far, alone, small, other):
+        assert v.result().status == "unrecognized"
+    assert not small.confirmed and not other.confirmed
+    # подтверждены два разных номера (в треке две машины) — номер не выбирается
+    two = read_once(read_once(Votes(), [R("706ANZ09", 0.97), R("706ANZ09", 0.97)]),
+                    [R("317ASE09", 0.97), R("317ASE09", 0.97)])
+    assert two.result().status == "unrecognized"
+    # у непохожего текста больше половины голосов подтверждённого: номер не выбирается
+    crowded = read_once(Votes(), [R("706ANZ09", 0.97), R("706ANZ09", 0.97)])
+    for _ in range(2):
+        crowded.add(R("579ARP09", 0.98))
+    assert crowded.result().status == "unrecognized"
+    # одиночный кроп при замере точности правилом не затрагивается
+    assert read_once(Votes(), [R("706ANZ09", 0.97), R("106ANZ09", 0.74)]).result(min_reads=0).plate == "706ANZ09"
+
+
+def test_confirmation_merged_for_session():
+    a = read_once(Votes(), [R("706ANZ09", 0.97), R("106ANZ09", 0.74)])
+    b = Votes()
+    b.add(R("706ANZ09", 0.9))
+    m = Votes.merged([a, b])
+    assert m.confirmed == {"706ANZ09"} and m.result().plate == "706ANZ09"
+
+
+def test_add_read_confirms_by_crop_width():
+    tracks = PlateTracks(1)
+    img = np.zeros((720, 1280, 3), np.uint8)
+    tracks.add_read(1, at(0), img, BOX, plate_read("706ANZ09", "706ANZ09", conf=0.97, area_w=60), "Asia/Almaty")
+    tracks.add_read(2, at(0), img, BOX, plate_read("706ANZ09", "706ANZ09", conf=0.97, area_w=40), "Asia/Almaty")
+    assert tracks.result(1).plate == "706ANZ09"
+    assert tracks.result(2).status == "unrecognized"
+
+
 def test_single_crop_has_no_read_threshold():
     assert single_crop_result([R("191AVO02", 0.9), None]) == "191AVO02"
     assert single_crop_result([R("191AVO02", 0.7), None]) is None  # по шаблону, но уверенность < 0.85

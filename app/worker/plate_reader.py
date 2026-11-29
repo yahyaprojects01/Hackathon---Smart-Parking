@@ -5,7 +5,9 @@
 символам без `_`, ×1.0 для номера по шаблону РК и ×0.3 для остальных. Итог трека —
 текст с наибольшей суммой голосов, если за него не меньше 3 прочтений, голосов у него вдвое
 больше, чем у следующего текста, и средняя уверенность не ниже порога (0.85 по шаблону РК;
-вне шаблонов — 0.9, и текст не короче 5 символов).
+вне шаблонов — 0.9, и текст не короче 5 символов). Иначе номер трека — текст, который обе модели
+подтвердили на одном чтении (одна прочла его по шаблону РК с уверенностью от 0.95, вторая — тот же текст
+или с отличием в одном символе), если подтверждён только он и голосов у него вдвое больше, чем у непохожих текстов.
 """
 
 import logging
@@ -36,6 +38,8 @@ LEAD_RATIO = 2.0  # голосов у итогового номера — не �
 HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности…
 MIN_OTHER_LEN = 5  # …и длине: короче — обычно обрывок номера, у которого видна только часть символов (`8031`)
 VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный
+CONFIRM_CONF = 0.95  # номер подтверждён на одном чтении: одна модель прочла его по шаблону РК не ниже этой…
+CONFIRM_MIN_WIDTH = 50  # …а номер в кадре не уже 50 пикселей: мельче человек не может проверить прочтение по кадру
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
 READ_INTERVAL_SEC = 1
@@ -77,6 +81,22 @@ def acceptable(text: str, valid: bool, confidence: float) -> bool:
     return confidence >= HIGH_CONF and len(text) >= MIN_OTHER_LEN
 
 
+def one_char_apart(a: str, b: str) -> bool:
+    """Тексты одной длины, отличаются не больше чем в одном символе."""
+    return len(a) == len(b) and sum(x != y for x, y in zip(a, b)) <= 1
+
+
+def confirmed_text(readings: list[Reading], plate_width: int) -> str | None:
+    """Текст, подтверждённый обеими моделями на одном чтении: одна прочла его по шаблону РК с уверенностью
+    от CONFIRM_CONF, вторая — тот же текст или с отличием в одном символе; номер не уже CONFIRM_MIN_WIDTH.
+    Если условие проходят оба прочтения — более уверенное (`899WHA09` 0,997 против `899HHA09` 0,955)."""
+    if len(readings) != 2 or plate_width < CONFIRM_MIN_WIDTH:
+        return None
+    ok = [r for r, other in zip(readings, reversed(readings))
+          if r.valid and r.confidence >= CONFIRM_CONF and one_char_apart(r.text, other.text)]
+    return max(ok, key=lambda r: r.confidence).text if ok else None
+
+
 def make_reading(raw: str, char_probs, pad_char: str = "_") -> Reading | None:
     """Прочтение из сырого вывода OCR (с символами заполнения). Пустой текст — не прочтение."""
     raw = raw or ""
@@ -116,6 +136,13 @@ class Votes:
         self.by_text: dict[str, Tally] = {}
         self.count = 0
         self.total = 0.0
+        self.confirmed: set[str] = set()  # тексты, подтверждённые обеими моделями на одном чтении
+
+    def confirm(self, readings: list[Reading], plate_width: int) -> None:
+        """Учесть подтверждение чтения (прочтения уже добавлены через add)."""
+        text = confirmed_text(readings, plate_width)
+        if text is not None:
+            self.confirmed.add(text)
 
     def add(self, r: Reading) -> None:
         t = self.by_text.setdefault(r.text, Tally(valid=r.valid))
@@ -136,6 +163,7 @@ class Votes:
                 m.conf_sum += t.conf_sum
             out.count += v.count
             out.total += v.total
+            out.confirmed |= v.confirmed
         return out
 
     def leader(self) -> tuple[str, Tally] | None:
@@ -157,7 +185,20 @@ class Votes:
         clear = min_reads == 0 or t.votes >= LEAD_RATIO * self.runner_up_votes(text)
         if t.count >= min_reads and clear and acceptable(text, t.valid, conf):
             return PlateResult(text, RECOGNIZED, conf, self.count, text)
+        sure = self.confirmed_plate() if min_reads else None
+        if sure is not None:
+            return PlateResult(sure, RECOGNIZED, self.by_text[sure].mean_confidence, self.count, text)
         return PlateResult(None, UNRECOGNIZED, conf, self.count, text)
+
+    def confirmed_plate(self) -> str | None:
+        """Номер, подтверждённый на одном чтении: подтверждён только он, и голосов у него вместе с текстами,
+        отличающимися от него одним символом, не меньше чем вдвое больше, чем у любого другого текста."""
+        if len(self.confirmed) != 1:
+            return None
+        (text,) = self.confirmed
+        near = sum(t.votes for k, t in self.by_text.items() if one_char_apart(k, text))
+        other = max((t.votes for k, t in self.by_text.items() if not one_char_apart(k, text)), default=0.0)
+        return text if near >= LEAD_RATIO * other else None
 
     def settled(self) -> bool:
         lead = self.leader()
@@ -395,6 +436,7 @@ class PlateTracks:
                     vehicle = draw_event_frame(image, vehicle_bbox, now, self.camera_id, tz)
                     shot = BestShot(pr.area, now, _encode(vehicle), _encode(pr.crop))
                 tp.best[r.text] = shot
+        tp.votes.confirm(pr.readings, pr.crop.shape[1])
         if len(tp.best) > BEST_SHOTS_KEPT:
             keep = sorted(tp.best, key=lambda k: tp.votes.by_text[k].votes, reverse=True)[:BEST_SHOTS_KEPT]
             tp.best = {k: tp.best[k] for k in keep}
