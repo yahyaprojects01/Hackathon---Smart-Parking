@@ -3,8 +3,8 @@
 Чтение — один проход по треку: детектор номера на кропе машины и обе OCR-модели.
 Прочтение — результат одной OCR-модели. Голос прочтения — средняя уверенность по
 символам без `_`, ×1.0 для номера по шаблону РК и ×0.3 для остальных. Итог трека —
-текст с наибольшей суммой голосов, если за него не меньше 3 прочтений и голосов у него вдвое
-больше, чем у следующего текста.
+текст с наибольшей суммой голосов, если за него не меньше 3 прочтений, голосов у него вдвое
+больше, чем у следующего текста, и средняя уверенность не ниже порога (0.85 по шаблону РК, 0.9 — вне).
 """
 
 import logging
@@ -33,6 +33,7 @@ INVALID_WEIGHT = 0.3  # множитель голоса прочтения вн�
 MIN_READS = 3  # прочтений за итоговый номер трека
 LEAD_RATIO = 2.0  # голосов у итогового номера — не меньше чем вдвое больше, чем у следующего текста
 HIGH_CONF = 0.9  # номер вне шаблонов РК принимается при такой средней уверенности
+VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный (ARCHITECTURE 2.3, п. 6)
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
 READ_INTERVAL_SEC = 1
@@ -63,7 +64,12 @@ class Reading:
 
 def usable(r: Reading) -> bool:
     """Годное прочтение: может дать статус «распознан» (ARCHITECTURE 2.3, п. 6, 7)."""
-    return r.valid or r.confidence >= HIGH_CONF
+    return acceptable(r.valid, r.confidence)
+
+
+def acceptable(valid: bool, confidence: float) -> bool:
+    """Текст с такой уверенностью может стать итоговым номером (ARCHITECTURE 2.3, п. 6)."""
+    return confidence >= (VALID_CONF if valid else HIGH_CONF)
 
 
 def make_reading(raw: str, char_probs, pad_char: str = "_") -> Reading | None:
@@ -144,7 +150,7 @@ class Votes:
         text, t = lead
         conf = t.mean_confidence
         clear = min_reads == 0 or t.votes >= LEAD_RATIO * self.runner_up_votes(text)
-        if t.count >= min_reads and clear and (t.valid or conf >= HIGH_CONF):
+        if t.count >= min_reads and clear and acceptable(t.valid, conf):
             return PlateResult(text, RECOGNIZED, conf, self.count, text)
         return PlateResult(None, UNRECOGNIZED, conf, self.count, text)
 

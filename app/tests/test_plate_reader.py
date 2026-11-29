@@ -13,7 +13,7 @@ from tools.eval_ocr import char_accuracy, levenshtein, report, evaluate, single_
 from worker.detector import Detection, session_options
 from worker.main import CameraState, Pipeline
 from worker.plate_reader import (
-    PlateRead, PlateReader, PlateTracks, Reading, Votes, make_reading, read_candidates, vehicle_crop_box,
+    PlateRead, PlateReader, PlateTracks, Reading, Votes, make_reading, read_candidates, usable, vehicle_crop_box,
 )
 from worker.sessions import ZoneMachine
 from worker.tracker import Track
@@ -120,8 +120,21 @@ def test_leader_needs_twice_the_votes_of_runner_up():
     assert close.result(min_reads=0).plate == "703SA01"  # одиночный кроп при измерении точности — без порога
 
 
+def test_valid_plate_needs_confidence_085():
+    """ARCHITECTURE 2.3, п. 6, замер 29.11.2026: на размытом номере одна OCR выдумывает правдоподобный номер
+    старого образца с уверенностью 0,36–0,83 (`P406FV`), вторая молчит — такой номер не принимается."""
+    blurred, clear = Votes(), Votes()
+    for _ in range(5):
+        blurred.add(R("P406FV", 0.83))
+        clear.add(R("P406FV", 0.85))
+    assert (blurred.result().plate, blurred.result().status, blurred.result().leader) == (None, "unrecognized", "P406FV")
+    assert (clear.result().plate, clear.result().status) == ("P406FV", "recognized")
+    assert not usable(R("P406FV", 0.83)) and usable(R("P406FV", 0.85))  # очередь чтения: вторая группа
+
+
 def test_single_crop_has_no_read_threshold():
-    assert single_crop_result([R("191AVO02", 0.7), None]) == "191AVO02"
+    assert single_crop_result([R("191AVO02", 0.9), None]) == "191AVO02"
+    assert single_crop_result([R("191AVO02", 0.7), None]) is None  # по шаблону, но уверенность < 0.85
     assert single_crop_result([R("0007AA", 0.8), R("SA0007A", 0.6)]) is None  # вне шаблонов, < 0.9
     assert single_crop_result([R("704EA02", 0.95), R("704FA02", 0.9)]) == "704EA02"
 
