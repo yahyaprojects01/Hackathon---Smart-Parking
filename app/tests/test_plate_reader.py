@@ -144,6 +144,12 @@ def test_short_plate_outside_templates_not_accepted():
     assert (five.result().plate, five.result().status) == ("190AV", "recognized")
     assert single_crop_result([R("8031", 0.976), R("8031", 0.97)]) is None  # и на одиночном кропе
     assert not usable(R("8031", 0.976)) and usable(R("190AV", 0.95))  # очередь чтения: вторая группа
+    # хвост номера нового образца без цифр (цифры не попали в кадр) — тоже обрывок
+    tail = Votes()
+    for _ in range(5):
+        tail.add(R("AMX09", 0.95))
+    assert tail.result().status == "unrecognized" and not usable(R("AMX09", 0.95))
+    assert plates.region_tail("AMX09") and not plates.region_tail("UN091") and not plates.region_tail("KMI77EV")
 
 
 def read_once(v: Votes, readings, width=80) -> Votes:
@@ -174,9 +180,10 @@ def test_plate_not_confirmed():
     weak = read_once(Votes(), [R("706ANZ09", 0.94), R("706ANZ09", 0.94)])  # ниже 0.95
     far = read_once(Votes(), [R("706ANZ09", 0.97), R("106AMZ09", 0.9)])  # отличие в 2 символах
     alone = read_once(Votes(), [R("706ANZ09", 0.99)])  # вторая модель ничего не прочла
-    small = read_once(Votes(), [R("Z585LHM", 0.997), R("Z505LHM", 0.85)], width=43)  # мельче 50 пикселей
+    small = read_once(Votes(), [R("Z585LHM", 0.997), R("Z505LHM", 0.85)], width=43)  # мельче 60 пикселей
+    narrow = read_once(Votes(), [R("Z124OTM", 0.98), R("Z124OTH", 0.94)], width=55)  # 55 пикселей, на кадре Z724OTH
     other = read_once(Votes(), [R("KMI77EV", 0.99), R("KMI77EV", 0.99)])  # вне шаблонов РК
-    for v in (weak, far, alone, small, other):
+    for v in (weak, far, alone, small, narrow, other):
         assert v.result().status == "unrecognized"
     assert not small.confirmed and not other.confirmed
     # подтверждены два разных номера (в треке две машины) — номер не выбирается

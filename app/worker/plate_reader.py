@@ -39,7 +39,7 @@ HIGH_CONF = 0.9  # номер вне шаблонов РК принимаетс�
 MIN_OTHER_LEN = 5  # …и длине: короче — обычно обрывок номера, у которого видна только часть символов (`8031`)
 VALID_CONF = 0.85  # номер по шаблону РК — не ниже этой: на размытом номере OCR выдумывает правдоподобный
 CONFIRM_CONF = 0.95  # номер подтверждён на одном чтении: одна модель прочла его по шаблону РК не ниже этой…
-CONFIRM_MIN_WIDTH = 50  # …а номер в кадре не уже 50 пикселей: мельче человек не может проверить прочтение по кадру
+CONFIRM_MIN_WIDTH = 60  # …а номер в кадре не уже 60 пикселей: на 55 пикселях обе модели уверенно сошлись на неверном `Z124OTM` (на кадре `Z724OTH`)
 SETTLED_READS = 10  # номер устоялся: ≥ 10 прочтений
 SETTLED_SHARE = 0.7  # …и лидер набрал ≥ 70% суммы голосов
 READ_INTERVAL_SEC = 1
@@ -75,10 +75,10 @@ def usable(r: Reading) -> bool:
 
 def acceptable(text: str, valid: bool, confidence: float) -> bool:
     """Текст с такой уверенностью может стать итоговым номером: по шаблону РК — от 0.85,
-    вне шаблонов — от 0.9 и не короче MIN_OTHER_LEN символов."""
+    вне шаблонов — от 0.9, не короче MIN_OTHER_LEN символов и не хвост номера нового образца (`AMX09`)."""
     if valid:
         return confidence >= VALID_CONF
-    return confidence >= HIGH_CONF and len(text) >= MIN_OTHER_LEN
+    return confidence >= HIGH_CONF and len(text) >= MIN_OTHER_LEN and not plates.region_tail(text)
 
 
 def one_char_apart(a: str, b: str) -> bool:

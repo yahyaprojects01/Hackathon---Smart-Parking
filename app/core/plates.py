@@ -20,6 +20,7 @@ _TO_DIGIT = {"O": "0", "I": "1", "B": "8", "S": "5", "Z": "2"}
 _TO_LETTER = {digit: letter for letter, digit in _TO_DIGIT.items()}
 
 _SPACES = re.compile(r"[\s_]+")
+_NEW_TAIL = re.compile(rf"^[A-Z]{{2,3}}{_REGION}$")
 
 
 @dataclass(frozen=True)
@@ -31,6 +32,11 @@ class PlateCheck:
     @property
     def valid(self) -> bool:
         return self.kind is not None
+
+
+def region_tail(text: str) -> bool:
+    """Текст похож на хвост номера нового образца — буквы и код региона без цифр (`AMX09`): цифры не попали в кадр."""
+    return bool(_NEW_TAIL.match(text))
 
 
 def normalize(raw: str) -> str:
