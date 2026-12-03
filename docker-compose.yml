@@ -18,6 +18,8 @@ services:
       SECRET_KEY: ${SECRET_KEY:?SECRET_KEY не задан в .env}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD не задан в .env}
+      DEMO_LOGIN_KEY: ${DEMO_LOGIN_KEY:-}
+      DEMO_LOGIN_USERS: ${DEMO_LOGIN_USERS:-}
     ports:
       # по умолчанию только с этого компьютера; на сервере WEB_BIND=0.0.0.0
       - "${WEB_BIND:-127.0.0.1}:8000:8000"

@@ -73,7 +73,7 @@ MATRIX = [
     ("GET", "/frames/{path:path}", f"/frames/{R_PLATE}", None, None, STAFF),
 ]
 # доступны и без входа
-PUBLIC = [("GET", "/login"), ("POST", "/login"), ("GET", "/logout"), ("GET", "/lang/{code}")]
+PUBLIC = [("GET", "/login"), ("POST", "/login"), ("POST", "/login/demo"), ("GET", "/logout"), ("GET", "/lang/{code}")]
 
 
 @pytest.fixture

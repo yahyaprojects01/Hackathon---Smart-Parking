@@ -28,6 +28,18 @@ def admin_credentials() -> tuple[str, str]:
     return os.environ.get("ADMIN_USERNAME", "admin"), os.environ.get("ADMIN_PASSWORD", "")
 
 
+DEMO_KEY_MIN_LEN = 16
+
+
+def demo_login() -> tuple[str, list[str]]:
+    """Демо-вход по ссылке: ключ и логины. Пустой ключ — функция выключена."""
+    key = os.environ.get("DEMO_LOGIN_KEY", "").strip()
+    users = [u.strip() for u in os.environ.get("DEMO_LOGIN_USERS", "").split(",") if u.strip()]
+    if len(key) < DEMO_KEY_MIN_LEN or not users:
+        return "", []
+    return key, users
+
+
 # Адрес камеры с логином и паролем не должен попасть в логи ни одного сервиса:
 # любой rtsp-адрес в сообщении заменяется маской.
 _RTSP_RE = re.compile(r"rtsps?://\S+", re.IGNORECASE)
